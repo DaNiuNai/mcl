@@ -54,7 +54,7 @@ export interface LauncherState {
   third: ThirdIdentity | null
   launches: number
 }
-export interface DevicePrompt {
-  code: string
-  url: string
-}
+export type MicrosoftLoginStage = 'refresh' | 'xbox' | 'minecraft' | 'license' | 'profile'
+export type MicrosoftLoginProgress =
+  | { stage: 'browser'; code: string; url: string; expiresAt: number; copied: boolean }
+  | { stage: MicrosoftLoginStage }

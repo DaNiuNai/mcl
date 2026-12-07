@@ -4,6 +4,7 @@ import { renameSync } from 'node:fs'
 import { readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
+import type { MicrosoftLoginStage } from '../shared/launcher'
 
 const oauth = 'https://login.microsoftonline.com/consumers/oauth2/v2.0'
 const clientIdPattern = /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i
@@ -35,8 +36,20 @@ async function request<T>(url: string, init: RequestInit = {}, signal?: AbortSig
   })
   const body = await response.json()
   if (!response.ok) {
+    switch (Number(body.XErr)) {
+      case 2148916233:
+        throw new Error('此微软账户还没有 Xbox 档案。请先登录 xbox.com 创建档案，再回来登录。')
+      case 2148916235:
+        throw new Error('Xbox 服务在此账户所在的国家或地区不可用。')
+      case 2148916238:
+        throw new Error('此账户需要家庭组织者在微软家庭设置中允许使用 Xbox 服务。')
+    }
+    if (url.endsWith('/minecraft/profile') && response.status === 404)
+      throw new Error('此账户还没有 Java 版角色，请先在 Minecraft 官方启动器中创建角色。')
+    if (body.error === 'invalid_client' || body.error === 'unauthorized_client')
+      throw new Error('微软未接受此应用。请检查应用客户端 ID，并确认已启用公共客户端设备代码登录。')
     if (body.error === 'invalid_grant' || body.error === 'interaction_required') {
-      throw new Error('微软授权已失效，请退出微软账户后重新登录。')
+      throw new Error('微软授权已失效。请在微软账户列表中选择「添加新账户」，重新完成网页授权。')
     }
     throw new Error(
       body.error_description ||
@@ -60,10 +73,12 @@ function post<T>(url: string, data: unknown, signal?: AbortSignal): Promise<T> {
 async function redeem(
   clientId: string,
   tokens: OAuthResult,
-  signal?: AbortSignal
+  signal: AbortSignal,
+  onStage?: (stage: MicrosoftLoginStage) => void
 ): Promise<Credentials> {
   if (!tokens.access_token || !tokens.refresh_token)
     throw new Error('微软授权缺少必要权限，请重新登录。')
+  onStage?.('xbox')
   const xbox = await post<{ Token: string }>(
     'https://user.auth.xboxlive.com/user/authenticate',
     {
@@ -91,6 +106,7 @@ async function redeem(
   )
   const xboxUser = xsts.DisplayClaims?.xui?.[0]
   if (!xsts.Token || !xboxUser?.uhs) throw new Error('Xbox 未返回有效的账户授权。')
+  onStage?.('minecraft')
   const game = await post<{ access_token: string; expires_in: number }>(
     'https://api.minecraftservices.com/authentication/login_with_xbox',
     {
@@ -101,6 +117,7 @@ async function redeem(
   if (!game.access_token || !Number.isFinite(game.expires_in) || game.expires_in <= 0)
     throw new Error('Minecraft 服务未返回有效的登录凭据。')
   const options = { headers: { Authorization: 'Bearer ' + game.access_token } }
+  onStage?.('license')
   const license = await request<{ items: { name: string }[] }>(
     'https://api.minecraftservices.com/entitlements/mcstore',
     options,
@@ -117,6 +134,7 @@ async function redeem(
     )
   )
     throw new Error('此账户尚未获得 Minecraft Java 版游戏授权。')
+  onStage?.('profile')
   const profile = await request<{ id: string; name: string }>(
     'https://api.minecraftservices.com/minecraft/profile',
     options,
@@ -196,8 +214,9 @@ async function writeAccounts(
       )
       signal?.throwIfAborted()
       renameSync(temp, vault())
-    } finally {
+    } catch (error) {
       await rm(temp, { force: true })
+      throw error
     }
   }
   accounts = list
@@ -247,14 +266,21 @@ export function restoreAccount(): Promise<string | null> {
     return account?.username ?? (storageError ? '需要重新登录' : null)
   })
 }
-export async function selectMsAccount(uuid: string): Promise<string> {
-  revision++
-  cancelAuth()
-  return ordered(async () => {
-    const a = accounts.find((x) => x.uuid === uuid)
-    if (!a) throw Error('未找到微软账户')
-    await writeAccounts(accounts, a)
-    return a.username
+export function selectMsAccount(
+  uuid: string,
+  onStage: (stage: MicrosoftLoginStage) => void
+): Promise<string | null> {
+  return interactiveLogin(async (signal) => {
+    await storageQueue
+    signal.throwIfAborted()
+    const selected = accounts.find((a) => a.uuid === uuid)
+    if (!selected) throw Error('未找到微软账户。')
+    if (selected.expires <= Date.now()) {
+      const updated = await renew(selected, signal, onStage)
+      return updated.username
+    }
+    await ordered(() => writeAccounts(accounts, selected, signal))
+    return selected.username
   })
 }
 export async function logout(uuid?: string): Promise<string | null> {
@@ -271,7 +297,12 @@ export async function logout(uuid?: string): Promise<string | null> {
   })
 }
 
-async function renew(value: Credentials, signal: AbortSignal): Promise<Credentials> {
+async function renew(
+  value: Credentials,
+  signal: AbortSignal,
+  onStage?: (stage: MicrosoftLoginStage) => void
+): Promise<Credentials> {
+  onStage?.('refresh')
   const tokens = await request<OAuthResult>(
     oauth + '/token',
     {
@@ -287,7 +318,8 @@ async function renew(value: Credentials, signal: AbortSignal): Promise<Credentia
   const updated = await redeem(
     value.clientId,
     { ...tokens, refresh_token: tokens.refresh_token ?? value.refresh },
-    signal
+    signal,
+    onStage
   )
   if (!sameUuid(updated.uuid, value.uuid))
     throw new Error('微软返回的角色与当前账户不匹配，请重新登录。')
@@ -315,16 +347,18 @@ export async function gameAccount(requireSignedIn = false): Promise<Credentials 
 }
 
 export function cancelAuth(): void {
-  pending?.abort(new Error('已取消微软登录。'))
+  cancelSignIn()
   refresh?.controller.abort(new Error('微软账户状态已改变，请重新启动游戏。'))
 }
 
-export async function signIn(
-  clientId: string,
-  show: (p: { code: string; url: string }) => void
-): Promise<string> {
+export function cancelSignIn(): void {
+  pending?.abort(new Error('已取消微软登录。'))
+}
+
+async function interactiveLogin(
+  action: (signal: AbortSignal) => Promise<string>
+): Promise<string | null> {
   if (pending) throw new Error('已有登录请求正在进行。')
-  if (!clientIdPattern.test(clientId)) throw new Error('请填写有效的微软应用客户端 ID。')
   if (!canStore()) throw new Error('系统安全存储不可用，请启用系统钥匙串后重试。')
   revision++
   refresh?.controller.abort(new Error('微软登录状态已改变。'))
@@ -332,6 +366,26 @@ export async function signIn(
   pending = controller
   const signal = controller.signal
   try {
+    return await action(signal)
+  } catch (error) {
+    if (signal.aborted) return null
+    if (error instanceof TypeError && error.message === 'fetch failed')
+      throw new Error('无法连接到登录服务，请检查网络连接后重试。', { cause: error })
+    if (error instanceof Error && error.name === 'TimeoutError')
+      throw new Error('连接登录服务超时，请稍后重试。', { cause: error })
+    throw error
+  } finally {
+    if (pending === controller) pending = undefined
+  }
+}
+
+export async function signIn(
+  clientId: string,
+  show: (p: { code: string; url: string; expiresAt: number }) => void,
+  onStage: (stage: MicrosoftLoginStage) => void
+): Promise<string | null> {
+  if (!clientIdPattern.test(clientId)) throw new Error('请填写有效的微软应用客户端 ID。')
+  return interactiveLogin(async (signal) => {
     const device = await request<{
       user_code: string
       device_code: string
@@ -348,14 +402,17 @@ export async function signIn(
     )
     signal.throwIfAborted()
     if (
-      !device.user_code ||
+      typeof device.user_code !== 'string' ||
+      !device.user_code.trim() ||
       !device.device_code ||
+      typeof device.verification_uri !== 'string' ||
       !device.verification_uri ||
-      !Number.isFinite(device.expires_in)
+      !Number.isFinite(device.expires_in) ||
+      device.expires_in <= 0
     )
       throw new Error('微软未返回有效的设备代码。')
-    show({ code: device.user_code, url: device.verification_uri })
     const end = Date.now() + device.expires_in * 1000
+    show({ code: device.user_code, url: device.verification_uri, expiresAt: end })
     let interval = Math.max(device.interval || 5, 1) * 1000
     while (Date.now() < end) {
       await delay(Math.min(interval, end - Date.now()), undefined, { signal })
@@ -381,16 +438,11 @@ export async function signIn(
       if (tokens.error === 'expired_token') throw new Error('设备代码已过期，请重新登录。')
       if (!response.ok || tokens.error)
         throw new Error(tokens.error_description || '微软授权未完成。')
-      const cred = await redeem(clientId, tokens, signal)
-      await save(cred, signal)
       signal.throwIfAborted()
+      const cred = await redeem(clientId, tokens, signal, onStage)
+      await save(cred, signal)
       return cred.username
     }
     throw new Error('设备代码已过期，请重新登录。')
-  } catch (error) {
-    signal.throwIfAborted()
-    throw error
-  } finally {
-    if (pending === controller) pending = undefined
-  }
+  })
 }

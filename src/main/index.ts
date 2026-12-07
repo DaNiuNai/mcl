@@ -1,11 +1,11 @@
-import { app, BrowserWindow, dialog, ipcMain, protocol, shell } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, protocol, shell } from 'electron'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { copyFile, mkdir, readdir, rename } from 'node:fs/promises'
 import { constants } from 'node:fs'
 import { basename, extname, isAbsolute, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { electronApp, is, optimizer } from '@electron-toolkit/utils'
-import { cancelAuth, gameAccount, logout, restoreAccount, signIn } from './auth'
+import { cancelAuth, cancelSignIn, gameAccount, logout, restoreAccount, signIn } from './auth'
 import {
   detectJava,
   installFabric,
@@ -50,7 +50,14 @@ import {
 import { ZipArchive } from './pack-archive'
 import icon from '../../resources/icon.png?asset'
 import { discoverLan, serverAddress } from './multiplayer'
-import type { InstallTask, LauncherState, Settings } from '../shared/launcher'
+import type {
+  InstallTask,
+  LauncherState,
+  MicrosoftLoginProgress,
+  Settings
+} from '../shared/launcher'
+
+declare const __MCL_BUILD_MICROSOFT_CLIENT_ID__: string
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -78,7 +85,7 @@ const state: LauncherState = {
   username: 'Player',
   microsoft: null,
   savedMicrosoft: null,
-  clientId: process.env.MCL_MICROSOFT_CLIENT_ID || '',
+  clientId: process.env.MCL_MICROSOFT_CLIENT_ID?.trim() || __MCL_BUILD_MICROSOFT_CLIENT_ID__,
   java: null,
   servers: [],
   tasks: [],
@@ -120,6 +127,9 @@ function log(message: string): void {
 }
 function broadcast(): void {
   if (win && !win.isDestroyed()) win.webContents.send('launcher:state', state)
+}
+function microsoftProgress(progress: MicrosoftLoginProgress): void {
+  if (win && !win.isDestroyed()) win.webContents.send('launcher:microsoftLogin', progress)
 }
 async function scan(): Promise<void> {
   const dir = state.settings.gameDir
@@ -190,6 +200,13 @@ async function initialize(): Promise<void> {
 }
 const purchaseUrl = 'https://www.minecraft.net/zh-hans/store/minecraft-java-bedrock-edition-pc'
 const sponsorUrl = 'https://meloong.com/afd/a/LTCat'
+const microsoftVerificationUrls = [
+  'https://www.microsoft.com/link',
+  'https://microsoft.com/link',
+  'https://microsoft.com/devicelogin',
+  'https://www.microsoft.com/devicelogin',
+  'https://aka.ms/devicelogin'
+]
 async function openExternal(value: string): Promise<void> {
   const url = new URL(value)
   if (
@@ -197,10 +214,7 @@ async function openExternal(value: string): Promise<void> {
       purchaseUrl,
       sponsorUrl,
       'https://github.com/Meloong-Git/PCL',
-      'https://www.microsoft.com/link',
-      'https://microsoft.com/devicelogin',
-      'https://www.microsoft.com/devicelogin',
-      'https://aka.ms/devicelogin',
+      ...microsoftVerificationUrls,
       'https://files.minecraftforge.net',
       'https://neoforged.net'
     ].includes(url.href.replace(/\/$/, ''))
@@ -562,7 +576,31 @@ function register(): void {
     broadcast()
   })
   on('login', async (id: string) => {
-    state.microsoft = await signIn(id, (p) => win?.webContents.send('launcher:device', p))
+    const window = win!
+    const name = await signIn(
+      id,
+      (device) => {
+        if (!microsoftVerificationUrls.includes(device.url.replace(/\/$/, '')))
+          throw new Error('微软返回了无法识别的验证页地址，请重新登录。')
+        let copied = false
+        try {
+          clipboard.writeText(device.code)
+          copied = true
+        } catch {
+          // The code is also selectable in the verification prompt.
+        }
+        microsoftProgress({ stage: 'browser', ...device, copied })
+      },
+      (stage) => {
+        microsoftProgress({ stage })
+        if (stage === 'xbox' && !window.isDestroyed()) {
+          if (window.isMinimized()) window.restore()
+          window.focus()
+        }
+      }
+    )
+    if (!name) return false
+    state.microsoft = name
     activeKind = 'microsoft'
     state.third = null
     state.savedMicrosoft = state.microsoft
@@ -571,8 +609,11 @@ function register(): void {
     log('微软账户已登录')
     persist()
     broadcast()
+    if (!window.isDestroyed())
+      window.webContents.send('launcher:notice', '已登录微软账户 · ' + name)
+    return true
   })
-  on('cancelLogin', cancelAuth)
+  on('cancelLogin', cancelSignIn)
   on('logout', async () => {
     state.savedMicrosoft = await logout()
     activeKind = 'local'
@@ -706,11 +747,14 @@ function register(): void {
   })
   on('msAccounts', microsoftAccounts)
   on('switchMs', async (id: string) => {
-    state.savedMicrosoft = state.microsoft = await selectMsAccount(id)
+    const name = await selectMsAccount(id, (stage) => microsoftProgress({ stage }))
+    if (!name) return false
+    state.savedMicrosoft = state.microsoft = name
     state.third = null
     activeKind = 'microsoft'
     persist()
     broadcast()
+    return true
   })
   on('removeMs', async (id: string) => {
     state.savedMicrosoft = await logout(id)
@@ -880,6 +924,10 @@ function createWindow(): void {
       ? process.env.ELECTRON_RENDERER_URL
       : pathToFileURL(join(__dirname, '../renderer/index.html')).href
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  window.webContents.on('did-start-navigation', (event) => {
+    if (event.isMainFrame && !event.isSameDocument) cancelSignIn()
+  })
+  window.webContents.on('render-process-gone', cancelSignIn)
   window.webContents.on('will-navigate', (event, url) => {
     if (url !== page) event.preventDefault()
   })

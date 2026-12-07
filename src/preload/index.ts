@@ -4,7 +4,13 @@ import { componentsApi } from './components-api'
 import { resourcesApi } from './resources-api'
 import { contextBridge, ipcRenderer } from 'electron'
 import type { IpcRendererEvent } from 'electron'
-import type { DevicePrompt, JavaInfo, LauncherState, Server, Settings } from '../shared/launcher'
+import type {
+  JavaInfo,
+  LauncherState,
+  MicrosoftLoginProgress,
+  Server,
+  Settings
+} from '../shared/launcher'
 import type { CatalogPage, CatalogSearch, ResourceVersion } from '../shared/catalog'
 
 const call = <T>(name: string, ...args: unknown[]): Promise<T> =>
@@ -26,7 +32,8 @@ const api = {
   onGameError: (listener: (message: string) => void) => listen('launcher:gameError', listener),
   getState: () => call<LauncherState>('state'),
   onState: (listener: (s: LauncherState) => void) => listen('launcher:state', listener),
-  onDevice: (listener: (p: DevicePrompt) => void) => listen('launcher:device', listener),
+  onMicrosoftLogin: (listener: (progress: MicrosoftLoginProgress) => void) =>
+    listen('launcher:microsoftLogin', listener),
   listVersions: () => call<{ id: string; type: string; releaseTime: string }[]>('catalog'),
   refresh: () => call<void>('refresh'),
   selectVersion: (id: string) => call<void>('select', id),
@@ -45,7 +52,7 @@ const api = {
   openExternal: (url: string) => call<void>('openExternal', url),
   setUsername: (name: string) => call<void>('username', name),
   useMicrosoft: () => call<void>('useMicrosoft'),
-  login: (clientId: string) => call<void>('login', clientId),
+  login: (clientId: string) => call<boolean>('login', clientId),
   cancelLogin: () => call<void>('cancelLogin'),
   logout: () => call<void>('logout'),
   addServer: (name: string, address: string) => call<void>('addServer', name, address),

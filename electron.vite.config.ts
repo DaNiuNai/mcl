@@ -3,7 +3,13 @@ import { defineConfig } from 'electron-vite'
 import react from '@vitejs/plugin-react'
 
 export default defineConfig({
-  main: {},
+  main: {
+    define: {
+      __MCL_BUILD_MICROSOFT_CLIENT_ID__: JSON.stringify(
+        process.env.MCL_MICROSOFT_CLIENT_ID?.trim() || ''
+      )
+    }
+  },
   preload: {},
   renderer: {
     resolve: {

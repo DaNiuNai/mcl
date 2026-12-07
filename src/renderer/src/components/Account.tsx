@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import type { DevicePrompt, LauncherState } from '../../../shared/launcher'
+import type { LauncherState } from '../../../shared/launcher'
 import Icon, { Avatar } from './Icon'
 import SkinManager from './SkinManager'
+import MicrosoftAccount from './MicrosoftAccount'
 export default function Account({
   state,
   onClose
@@ -11,16 +12,14 @@ export default function Account({
 }): React.JSX.Element {
   const [mode, setMode] = useState(state.third ? 'third' : state.microsoft ? 'ms' : 'local'),
     [name, setName] = useState(state.username),
-    [client, setClient] = useState(state.clientId),
     [provider, setProvider] = useState<'authlib' | 'nide'>(state.third?.provider ?? 'authlib'),
     [server, setServer] = useState(state.third?.server || ''),
     [user, setUser] = useState(''),
     [password, setPassword] = useState(''),
     [busy, setBusy] = useState(false),
-    [error, setError] = useState(''),
-    [prompt, setPrompt] = useState<DevicePrompt | null>(null),
-    [accounts, setAccounts] = useState<{ name: string; uuid: string }[]>([])
+    [error, setError] = useState('')
   const [savedThird, setSavedThird] = useState(state.third)
+  const choseTab = useRef(false)
   useEffect(() => {
     let live = true
     window.api
@@ -35,7 +34,7 @@ export default function Account({
       window.api
         .getLaunchSettings(state.settings.gameDir, state.selected)
         .then((data) => {
-          if (!live) return
+          if (!live || choseTab.current) return
           const auth = { ...data.inherited, ...data.values }
           if (auth.loginMode === 'authlib' || auth.loginMode === 'nide') {
             setMode('third')
@@ -55,41 +54,21 @@ export default function Account({
   useEffect(() => {
     const d = dialog.current
     d?.showModal()
-    const off = window.api.onDevice(setPrompt)
     return () => {
-      off()
       d?.close()
     }
   }, [])
-  useEffect(() => {
-    let live = true
-    window.api
-      .msAccounts()
-      .then((a) => {
-        if (live) setAccounts(a)
-      })
-      .catch((e) => setError(String(e)))
-    return () => {
-      live = false
-    }
-  }, [state.savedMicrosoft])
-  function close(): void {
-    if (busy) void window.api.cancelLogin()
-    onClose()
-  }
   async function run(action: () => Promise<void>, exit = false): Promise<void> {
     setBusy(true)
     setError('')
     try {
       await action()
       if (exit) onClose()
-      else setAccounts(await window.api.msAccounts())
     } catch (e) {
       setError(String(e).replace(/^Error: Error invoking remote method '[^']+': Error: /, ''))
     } finally {
       setBusy(false)
       setPassword('')
-      setPrompt(null)
     }
   }
   return (
@@ -98,12 +77,12 @@ export default function Account({
       className="account-dialog"
       onCancel={(e) => {
         e.preventDefault()
-        close()
+        onClose()
       }}
     >
       <div className="card-heading">
         <h2>玩家账户</h2>
-        <button className="icon-btn" onClick={close} aria-label="关闭">
+        <button className="icon-btn" onClick={onClose} aria-label="关闭">
           <Icon name="close" size={16} />
         </button>
       </div>
@@ -126,6 +105,7 @@ export default function Account({
             className={mode === k ? 'chosen' : ''}
             disabled={busy}
             onClick={() => {
+              choseTab.current = true
               setMode(k)
               setError('')
             }}
@@ -137,54 +117,7 @@ export default function Account({
       {mode === 'skin' ? (
         <SkinManager online={!!state.microsoft} third={!!state.third} />
       ) : mode === 'ms' ? (
-        <div className="extras-panel">
-          {accounts.map((a) => (
-            <div key={a.uuid} className="extras-row">
-              <strong>{a.name}</strong>
-              <button
-                disabled={busy}
-                onClick={() => void run(() => window.api.switchMs(a.uuid), true)}
-              >
-                使用
-              </button>
-              <button disabled={busy} onClick={() => void run(() => window.api.removeMs(a.uuid))}>
-                移除
-              </button>
-            </div>
-          ))}
-          {state.savedMicrosoft && !accounts.length && (
-            <button onClick={() => void run(() => window.api.logout())}>清除失效的账户凭据</button>
-          )}
-          <label>
-            微软应用客户端 ID
-            <input
-              disabled={busy}
-              placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-              value={client}
-              onChange={(e) => setClient(e.target.value)}
-            />
-          </label>
-          {prompt ? (
-            <div className="device-prompt">
-              <span>在微软验证页面输入设备代码</span>
-              <strong>{prompt.code}</strong>
-              <button
-                onClick={() =>
-                  void window.api.openExternal(prompt.url).catch((e) => setError(String(e)))
-                }
-              >
-                打开验证页面
-              </button>
-            </div>
-          ) : (
-            <button
-              disabled={busy || !client.trim()}
-              onClick={() => void run(() => window.api.login(client.trim()), true)}
-            >
-              添加微软账户
-            </button>
-          )}
-        </div>
+        <MicrosoftAccount state={state} busy={busy} run={run} onClose={onClose} />
       ) : mode === 'third' ? (
         <form
           className="extras-panel"
@@ -291,7 +224,7 @@ export default function Account({
           </div>
         </form>
       )}
-      {busy && <p role="status">正在处理…</p>}
+      {busy && mode !== 'ms' && <p role="status">正在处理…</p>}
       {error && (
         <p className="error-msg" role="alert">
           {error}

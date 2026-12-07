@@ -763,8 +763,34 @@ button {
   font-size: 13px;
 }
 .device-prompt strong {
-  font-size: 23px;
+  padding: 6px 12px;
+  border-radius: 6px;
+  background: #edf2fa;
+  font:
+    650 23px ui-monospace,
+    monospace;
   letter-spacing: 2px;
+  user-select: all;
+}
+.device-prompt .verification-url {
+  user-select: all;
+  overflow-wrap: anywhere;
+}
+.ms-login progress {
+  width: 100%;
+  accent-color: var(--accent);
+}
+.extras-panel.ms-login .ms-submit {
+  background: var(--accent);
+  color: white;
+  padding: 6px 20px;
+}
+.extras-panel.ms-login .ms-config-toggle {
+  border: 0;
+  background: transparent;
+  color: #60728a;
+  padding: 0;
+  font-size: 12px;
 }
 .toast {
   position: fixed;

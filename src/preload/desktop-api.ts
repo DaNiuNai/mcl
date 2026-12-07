@@ -27,7 +27,7 @@ export const desktopApi = {
       files.map((file) => webUtils.getPathForFile(file))
     ),
   msAccounts: () => call<{ name: string; uuid: string }[]>('msAccounts'),
-  switchMs: (id: string) => call<void>('switchMs', id),
+  switchMs: (id: string) => call<boolean>('switchMs', id),
   removeMs: (id: string) => call<void>('removeMs', id),
   savedThird: () => call<ThirdIdentity | null>('savedThird'),
   useThird: () => call<void>('useThird'),
