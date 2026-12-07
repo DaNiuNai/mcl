@@ -1,9 +1,12 @@
 {
+  "files": ["src/preload/index.d.ts"],
   "extends": "@electron-toolkit/tsconfig/tsconfig.web.json",
   "include": [
     "src/renderer/src/env.d.ts",
     "src/renderer/src/**/*",
     "src/renderer/src/**/*.tsx",
+    "src/shared/**/*",
+    "src/preload/index.ts",
     "src/preload/*.d.ts"
   ],
   "compilerOptions": {

@@ -1,22 +1,61 @@
-import { contextBridge } from 'electron'
-import { electronAPI } from '@electron-toolkit/preload'
+import { contextBridge, ipcRenderer } from 'electron'
+import type { IpcRendererEvent } from 'electron'
+import type { DevicePrompt, JavaInfo, LauncherState, Server, Settings } from '../shared/launcher'
+import type { CatalogPage, CatalogSearch, ResourceVersion } from '../shared/catalog'
 
-// Custom APIs for renderer
-const api = {}
-
-// Use `contextBridge` APIs to expose Electron APIs to
-// renderer only if context isolation is enabled, otherwise
-// just add to the DOM global.
-if (process.contextIsolated) {
-  try {
-    contextBridge.exposeInMainWorld('electron', electronAPI)
-    contextBridge.exposeInMainWorld('api', api)
-  } catch (error) {
-    console.error(error)
+const call = <T>(name: string, ...args: unknown[]): Promise<T> =>
+  ipcRenderer.invoke('launcher:' + name, ...args)
+function listen<T>(channel: string, listener: (value: T) => void): () => void {
+  const handler = (_event: IpcRendererEvent, value: T): void => listener(value)
+  ipcRenderer.on(channel, handler)
+  return () => {
+    ipcRenderer.removeListener(channel, handler)
   }
-} else {
-  // @ts-ignore (define in dts)
-  window.electron = electronAPI
-  // @ts-ignore (define in dts)
-  window.api = api
 }
+const api = {
+  platform: process.platform,
+  onGameError: (listener: (message: string) => void) => listen('launcher:gameError', listener),
+  getState: () => call<LauncherState>('state'),
+  onState: (listener: (s: LauncherState) => void) => listen('launcher:state', listener),
+  onDevice: (listener: (p: DevicePrompt) => void) => listen('launcher:device', listener),
+  listVersions: () => call<{ id: string; type: string; releaseTime: string }[]>('catalog'),
+  refresh: () => call<void>('refresh'),
+  selectVersion: (id: string) => call<void>('select', id),
+  installVersion: (id: string, loader?: 'fabric' | 'quilt') => call<void>('install', id, loader),
+  installJava: (major: number) => call<void>('installJava', major),
+  importPack: () => call<void>('importPack'),
+  cancelInstall: () => call<void>('cancel'),
+  launch: (server?: string) => call<void>('launch', server),
+  saveSettings: (patch: Partial<Settings>) => call<void>('settings', patch),
+  pickDirectory: () => call<string | null>('pickDir'),
+  pickJava: () => call<string | null>('pickJava'),
+  detectJava: () => call<JavaInfo | null>('java'),
+  gameLog: () => call<{ fileName: string; text: string }>('gameLog'),
+  openLogDirectory: () => call<void>('openLogDir'),
+  openDirectory: () => call<void>('openDir'),
+  openExternal: (url: string) => call<void>('openExternal', url),
+  setUsername: (name: string) => call<void>('username', name),
+  useMicrosoft: () => call<void>('useMicrosoft'),
+  login: (clientId: string) => call<void>('login', clientId),
+  cancelLogin: () => call<void>('cancelLogin'),
+  logout: () => call<void>('logout'),
+  addServer: (name: string, address: string) => call<void>('addServer', name, address),
+  forgetServer: (address: string) => call<void>('forgetServer', address),
+  discoverLan: () => call<Server[]>('lan'),
+  listMods: (expected?: string) => call<string[]>('mods', expected),
+  addMods: (expected?: string) => call<void>('addMods', expected),
+  toggleMod: (name: string, expected?: string) => call<void>('toggleMod', name, expected),
+  controlWindow: (action: 'close' | 'maximize' | 'minimize') => call<void>('window', action),
+  searchResources: (options: CatalogSearch): Promise<CatalogPage> =>
+    ipcRenderer.invoke('catalog:search', options),
+  getResourceVersions: (
+    projectId: string,
+    gameVersion?: string,
+    loader?: string
+  ): Promise<ResourceVersion[]> =>
+    ipcRenderer.invoke('catalog:versions', projectId, gameVersion, loader),
+  saveResource: (versionId: string, fileName: string): Promise<string | null> =>
+    ipcRenderer.invoke('catalog:save', versionId, fileName)
+}
+contextBridge.exposeInMainWorld('api', api)
+export type LauncherAPI = typeof api
