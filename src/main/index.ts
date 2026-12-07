@@ -1,8 +1,8 @@
-import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, protocol, shell } from 'electron'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { copyFile, mkdir, readdir, rename } from 'node:fs/promises'
 import { constants } from 'node:fs'
-import { basename, isAbsolute, join, resolve } from 'node:path'
+import { basename, extname, isAbsolute, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { electronApp, is, optimizer } from '@electron-toolkit/utils'
 import { cancelAuth, gameAccount, logout, restoreAccount, signIn } from './auth'
@@ -16,13 +16,48 @@ import {
 } from './game'
 import { getGameLog, getLogDirectory } from './game-logs'
 import { installQuilt } from './loaders'
-import { installModpack } from './modpack'
+import { installModpack, packOptions } from './modpack'
 import { installJava, type InstallProgress } from './game'
-import { registerCatalogIpc } from './catalog'
+import { customDownload, cleanAssets } from './toolbox'
+import { updateApp, startupUpdates } from './update-app'
+import { registerComponents } from './components'
+import { registerResources } from './resources'
+import { registerInstances, parseLaunchRequest, initializeInstances } from './instances'
+import { effectiveLaunch, rememberRoot } from './instances-config'
+import { microsoftAccounts, selectMsAccount } from './auth'
+import { restoreThird, forgetThird, loginThird, thirdForLaunch } from './third-account'
+import { skinStatus, changeOffline, changeOnline, applyOfflineSkin, skinAvatar } from './skins'
+import { TaskQueue } from './task-queue'
+import { setNetwork } from './network'
+import {
+  extraHelp,
+  openHelpFolder,
+  chooseContent,
+  storeMediaProtocol,
+  exportHomeExample,
+  loadHomepage,
+  checkPageUrl,
+  importContent
+} from './desktop-content'
+import { collectCrash, rememberCrash, lastCrash, importReport, exportReport } from './diagnostics'
+import {
+  appearanceDefaults,
+  networkDefaults,
+  type Appearance,
+  type NetworkConfig,
+  type Report
+} from '../shared/desktop'
+import { ZipArchive } from './pack-archive'
 import icon from '../../resources/icon.png?asset'
 import { discoverLan, serverAddress } from './multiplayer'
 import type { InstallTask, LauncherState, Settings } from '../shared/launcher'
 
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: 'mcl-media',
+    privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true }
+  }
+])
 if (is.dev && process.env.MCL_USER_DATA) app.setPath('userData', resolve(process.env.MCL_USER_DATA))
 const dataDir = app.getPath('userData')
 const configFile = join(dataDir, 'launcher.json')
@@ -35,6 +70,9 @@ const defaultSettings: Settings = {
 }
 const state: LauncherState = {
   settings: defaultSettings,
+  appearance: { ...appearanceDefaults },
+  network: { ...networkDefaults },
+  third: null,
   versions: [],
   selected: '',
   username: 'Player',
@@ -48,7 +86,8 @@ const state: LauncherState = {
   launches: 0
 }
 let previouslyLicensed = false
-let activeDownload: AbortController | undefined
+let lastDiagnostic: Report | null = null
+let activeKind = 'local'
 let launching = false
 let win: BrowserWindow | null = null
 
@@ -67,7 +106,9 @@ function persist(): void {
       logs,
       launches,
       previouslyLicensed,
-      activeAccount: state.microsoft ? 'microsoft' : 'local'
+      activeAccount: activeKind,
+      appearance: state.appearance,
+      network: state.network
     }),
     { mode: 0o600 }
   )
@@ -85,16 +126,18 @@ async function scan(): Promise<void> {
   const versions = await scanVersions(dir)
   if (state.settings.gameDir !== dir) return
   state.versions = versions
-  if (!versions.some((v) => v.id === state.selected)) state.selected = versions[0]?.id ?? ''
+  if (!versions.some((v) => v.id === state.selected && !v.error))
+    state.selected = versions.find((v) => !v.error)?.id ?? ''
 }
 async function checkJava(): Promise<typeof state.java> {
   const path = state.settings.javaPath
   const dir = state.settings.gameDir
   const selected = state.selected
+  const overrides = effectiveLaunch(dir, selected)
   const java = await detectJava(
-    path || undefined,
+    overrides.javaPath || path || undefined,
     dir,
-    state.versions.find((v) => v.id === selected)?.javaMajor,
+    overrides.javaMajor ?? state.versions.find((v) => v.id === selected)?.javaMajor,
     selected || undefined
   )
   if (
@@ -108,7 +151,8 @@ async function checkJava(): Promise<typeof state.java> {
   return java
 }
 async function initialize(): Promise<void> {
-  let localSelected = false
+  initializeInstances(dataDir)
+  let savedKind: string | undefined
   if (existsSync(configFile)) {
     let saved
     try {
@@ -118,21 +162,28 @@ async function initialize(): Promise<void> {
     }
     Object.assign(state, {
       settings: { ...defaultSettings, ...saved.settings },
+      appearance: { ...appearanceDefaults, ...saved.appearance },
+      network: { ...networkDefaults, ...saved.network },
       username: saved.username || 'Player',
       selected: saved.selected || '',
       clientId: saved.clientId || state.clientId,
       servers: saved.servers || [],
       tasks: (saved.tasks || []).map((task: InstallTask) =>
-        task.status === 'running' ? { ...task, status: 'cancelled', stage: '上次退出时中断' } : task
+        ['queued', 'running'].includes(task.status)
+          ? { ...task, status: 'cancelled', stage: '上次退出时中断' }
+          : task
       ),
       logs: saved.logs || [],
       launches: saved.launches || 0
     })
     previouslyLicensed = Boolean(saved.previouslyLicensed)
-    localSelected = saved.activeAccount === 'local'
+    savedKind = saved.activeAccount
   }
   state.savedMicrosoft = await restoreAccount()
-  state.microsoft = localSelected ? null : state.savedMicrosoft
+  activeKind = savedKind ?? (state.savedMicrosoft ? 'microsoft' : 'local')
+  state.microsoft = activeKind === 'microsoft' ? state.savedMicrosoft : null
+  if (activeKind === 'third') state.third = await restoreThird()
+  setNetwork(state.network)
   await scan().catch((error) => log(String(error)))
   log('启动器已就绪')
   persist()
@@ -175,7 +226,7 @@ async function settings(patch: Partial<Settings>): Promise<void> {
   const previous = state.settings
   const next = { ...previous }
   if (patch.gameDir !== undefined && patch.gameDir !== previous.gameDir) {
-    if (activeDownload || launching) throw new Error('请在当前任务结束后切换游戏目录。')
+    if (queue.busy || launching) throw new Error('请在当前任务结束后切换游戏目录。')
     if (!isAbsolute(patch.gameDir) || !knownDirs.has(patch.gameDir))
       throw new Error('请使用目录选择器选择游戏目录。')
     next.gameDir = patch.gameDir
@@ -194,65 +245,64 @@ async function settings(patch: Partial<Settings>): Promise<void> {
   if (typeof patch.isolated === 'boolean') next.isolated = patch.isolated
   if (next.gameDir !== previous.gameDir) {
     const versions = await scanVersions(next.gameDir)
-    if (activeDownload || launching || state.settings !== previous)
+    if (queue.busy || launching || state.settings !== previous)
       throw new Error('启动器状态已更新，请重试目录切换。')
     state.versions = versions
-    state.selected = versions[0]?.id || ''
+    state.selected = versions.find((v) => !v.error)?.id || ''
   }
+  if (next.gameDir !== previous.gameDir) rememberRoot(previous.gameDir, next.gameDir)
   state.settings = next
   persist()
   broadcast()
   if (next.javaPath !== previous.javaPath || next.gameDir !== previous.gameDir) await checkJava()
 }
-type Progress = (progress: InstallProgress) => void
-async function runTask(
-  label: string,
-  work: (progress: Progress, signal: AbortSignal) => Promise<string | void>,
-  loader?: InstallTask['loader']
-): Promise<void> {
-  if (activeDownload || launching) throw new Error('已有任务正在运行，请稍后重试。')
-  const controller = new AbortController()
-  activeDownload = controller
-  const task: InstallTask = {
-    version: label,
-    loader,
-    status: 'running',
-    stage: '正在准备',
-    completed: 0,
-    total: 0,
-    time: new Date().toISOString()
-  }
-  state.tasks = [task, ...state.tasks].slice(0, 30)
-  log('开始安装 · ' + label)
-  try {
-    persist()
+const queue = new TaskQueue({
+  add(task) {
+    state.tasks = [
+      task,
+      ...state.tasks.filter((v, i) => i < 60 || v.status === 'running' || v.status === 'queued')
+    ]
+  },
+  update(save) {
+    if (save) persist()
     broadcast()
-    let last = 0
-    const progress: Progress = (p) => {
-      Object.assign(task, p)
-      if (Date.now() - last > 120) {
-        broadcast()
-        last = Date.now()
-      }
-    }
-    const id = await work(progress, controller.signal)
-    if (id) {
-      await scan()
-      state.selected = id
-    }
+  },
+  async installed(id) {
+    await scan()
+    if (state.versions.some((v) => v.id === id && !v.error)) state.selected = id
     await checkJava()
-    Object.assign(task, { status: 'complete', stage: '安装完成', completed: 1, total: 1 })
-    log('安装完成 · ' + (id || label))
-  } catch (error) {
-    task.status = controller.signal.aborted ? 'cancelled' : 'failed'
-    task.stage = controller.signal.aborted ? '已取消安装' : message(error)
-    log(label + ' · ' + task.stage)
-    throw new Error(task.stage, { cause: error })
-  } finally {
-    activeDownload = undefined
-    persist()
-    broadcast()
-  }
+  },
+  log
+})
+type Work = (progress: (p: InstallProgress) => void, signal: AbortSignal) => Promise<string | void>
+const runTask = (label: string, work: Work, loader?: InstallTask['loader']): Promise<void> => {
+  if (launching) throw Error('请等待游戏启动准备完成后再开始安装。')
+  const root = state.settings.gameDir
+  return queue.add(
+    label,
+    (p, s) => {
+      if (state.settings.gameDir !== root)
+        throw Error('任务对应的游戏目录已切换，请在原目录重新提交。')
+      return work(p, s)
+    },
+    loader
+  )
+}
+async function refresh(): Promise<void> {
+  await scan()
+  await checkJava()
+  persist()
+  broadcast()
+}
+async function selectRoot(path: string): Promise<void> {
+  knownDirs.add(path)
+  await settings({ gameDir: path })
+}
+async function activateDirectory(root: string): Promise<void> {
+  rememberRoot(state.settings.gameDir, root)
+  state.settings = { ...state.settings, gameDir: root }
+  state.selected = ''
+  await refresh()
 }
 async function install(id: string, loader?: InstallTask['loader']): Promise<void> {
   if (
@@ -275,14 +325,20 @@ async function install(id: string, loader?: InstallTask['loader']): Promise<void
 }
 async function importPack(): Promise<void> {
   const result = await dialog.showOpenDialog(win!, {
-    title: '导入 Modrinth 整合包',
+    title: '导入整合包或客户端压缩包',
     properties: ['openFile'],
-    filters: [{ name: 'Modrinth 整合包', extensions: ['mrpack'] }]
+    filters: [{ name: '整合包与客户端', extensions: ['mrpack', 'zip'] }]
   })
   if (result.canceled || !result.filePaths[0]) return
   const path = result.filePaths[0]
   await runTask(basename(path), (progress, signal) =>
-    installModpack(state.settings.gameDir, path, progress, signal)
+    installModpack(
+      state.settings.gameDir,
+      path,
+      progress,
+      signal,
+      packOptions(win, state.settings.javaPath, activateDirectory)
+    )
   )
 }
 function message(error: unknown): string {
@@ -297,14 +353,58 @@ const purchaseCounts = new Set([
   1300, 1500, 1700, 1900
 ])
 async function launch(server?: string): Promise<void> {
-  if (launching || activeDownload) throw new Error('请等待当前任务完成。')
+  if (launching || queue.busy) throw new Error('请等待当前任务完成。')
   if (!state.versions.some((v) => v.id === state.selected))
     throw new Error('请先安装或选择游戏版本。')
+  const selected = state.versions.find((v) => v.id === state.selected)!
+  if (selected.error) throw Error(selected.error)
+  const cfg = effectiveLaunch(state.settings.gameDir, state.selected)
+  if ((activeKind === 'third' && !state.third) || (activeKind === 'microsoft' && !state.microsoft))
+    throw Error('保存的认证状态不可用，请重新登录或选择离线账户。')
+  const authKind = state.third?.provider || (state.microsoft ? 'microsoft' : 'offline')
+  if (cfg.loginMode && cfg.loginMode !== 'any' && cfg.loginMode !== authKind)
+    throw Error('此实例要求 ' + cfg.loginMode + ' 登录，请切换玩家账户。')
+  if (
+    state.third &&
+    (cfg.loginMode === 'authlib' || cfg.loginMode === 'nide') &&
+    cfg.authServer &&
+    cfg.authServer.replace(/\/$/, '') !== state.third.server.replace(/\/$/, '')
+  )
+    throw Error('当前账户与实例配置的认证服务器不同。')
   if (server) server = serverAddress(server)
   launching = true
   const versionId = state.selected
+  const workDir = gameWorkDir()
+  const launchRoot = state.settings.gameDir
   try {
-    const account = state.microsoft ? await gameAccount(true) : null
+    const third = state.third ? await thirdForLaunch() : null
+    const account = third?.account ?? (state.microsoft ? await gameAccount(true) : null)
+    const started = Date.now()
+    const required = cfg.javaMajor ?? selected.javaMajor
+    const manual = cfg.javaPath ?? state.settings.javaPath
+    if (!manual) {
+      const installed = await detectJava(undefined, launchRoot, required, versionId)
+      if (!installed || installed.major < required) {
+        const choice = await dialog.showMessageBox(win!, {
+          message: '此实例需要 Java ' + required,
+          detail: '将匹配的 Mojang 运行时安装到当前游戏目录后继续启动。',
+          buttons: ['安装并启动', '取消'],
+          cancelId: 1
+        })
+        if (choice.response !== 0) throw Error('已取消启动')
+        await queue.add('Java ' + required, async (progress, signal) => {
+          await installJava(launchRoot, required, progress, signal, versionId)
+        })
+        await checkJava()
+      }
+    }
+    const offlineUuid = await applyOfflineSkin(
+      launchRoot,
+      versionId,
+      workDir,
+      !account,
+      state.username
+    )
     const count = state.launches + 1
     if (
       sponsorCounts.has(count) ||
@@ -328,7 +428,25 @@ async function launch(server?: string): Promise<void> {
       username: account?.username || state.username,
       account: account || undefined,
       server,
+      trustedJvmArgs: third?.jvm,
+      offlineUuid,
+      launcherSize: win
+        ? { width: win.getContentSize()[0], height: win.getContentSize()[1] }
+        : undefined,
+      onStarted(behavior) {
+        if (behavior === 'hide') win?.hide()
+        else if (behavior === 'minimize') win?.minimize()
+        else if (behavior === 'quit') app.quit()
+      },
       onExit: (code, logPath) => {
+        if (cfg.behavior === 'hide') win?.show()
+        if (code !== 0)
+          void collectCrash(workDir, logPath, started)
+            .then(async (r) => {
+              lastDiagnostic = r
+              await rememberCrash(r)
+            })
+            .catch((e) => log('收集诊断信息失败 · ' + message(e)))
         if (code !== 0 && win && !win.isDestroyed())
           win.webContents.send(
             'launcher:gameError',
@@ -359,7 +477,7 @@ async function openDirectory(dir: string): Promise<void> {
 }
 function gameWorkDir(): string {
   const selected = state.versions.find((v) => v.id === state.selected)
-  return selected && (state.settings.isolated || selected.isolated)
+  return selected && (selected.isolated ?? state.settings.isolated)
     ? join(state.settings.gameDir, 'versions', selected.id)
     : state.settings.gameDir
 }
@@ -402,9 +520,11 @@ function register(): void {
       if (state.settings.javaPath === previous) state.settings.javaPath = ''
     })
   })
-  on('cancel', () => activeDownload?.abort())
+  on('cancel', (id?: string) => queue.cancel(id))
   on('select', async (id: string) => {
-    if (!state.versions.some((v) => v.id === id)) throw new Error('未找到游戏实例。')
+    if (launching) throw Error('启动准备进行中，请稍后切换实例。')
+    if (!state.versions.some((v) => v.id === id && !v.error))
+      throw new Error('实例不可用，请先修复。')
     state.selected = id
     persist()
     broadcast()
@@ -426,6 +546,8 @@ function register(): void {
   on('username', (name: string) => {
     if (!/^[A-Za-z0-9_]{3,16}$/.test(name))
       throw new Error('角色名需为 3–16 位英文字母、数字或下划线。')
+    activeKind = 'local'
+    state.third = null
     state.username = name
     state.microsoft = null
     persist()
@@ -433,12 +555,16 @@ function register(): void {
   })
   on('useMicrosoft', () => {
     if (!state.savedMicrosoft) throw new Error('请先登录微软账户。')
+    activeKind = 'microsoft'
+    state.third = null
     state.microsoft = state.savedMicrosoft
     persist()
     broadcast()
   })
   on('login', async (id: string) => {
     state.microsoft = await signIn(id, (p) => win?.webContents.send('launcher:device', p))
+    activeKind = 'microsoft'
+    state.third = null
     state.savedMicrosoft = state.microsoft
     state.clientId = id
     previouslyLicensed = true
@@ -448,8 +574,8 @@ function register(): void {
   })
   on('cancelLogin', cancelAuth)
   on('logout', async () => {
-    await logout()
-    state.savedMicrosoft = null
+    state.savedMicrosoft = await logout()
+    activeKind = 'local'
     state.microsoft = null
     persist()
     broadcast()
@@ -509,9 +635,223 @@ function register(): void {
     }
     if (action === 'close') win?.close()
   })
-  registerCatalogIpc(() => win)
+  const ctx = {
+    state: () => state,
+    window: () => win,
+    workDir: gameWorkDir,
+    refresh,
+    runTask,
+    runTransfer: (label: string, work: Work) => queue.add(label, work, undefined, true),
+    activateDirectory
+  }
+  registerResources(ctx)
+  registerComponents(ctx)
+  registerInstances({
+    on,
+    state,
+    getWindow: () => win,
+    dataDir,
+    refresh,
+    selectRoot,
+    isBusy: () => queue.busy || launching,
+    authorizeJava: (p) => knownJava.has(p)
+  })
+  on('network', (n: NetworkConfig) => {
+    setNetwork(n)
+    state.network = { ...n }
+    persist()
+    broadcast()
+  })
+  on('appearance', async (p: Partial<Appearance>) => {
+    const a = { ...state.appearance }
+    if (typeof p.title === 'string')
+      a.title = p.title.trim().slice(0, 60) || appearanceDefaults.title
+    if (p.volume !== undefined && Number.isFinite(p.volume))
+      a.volume = Math.min(1, Math.max(p.volume, 0))
+    if (Array.isArray(p.hidden))
+      a.hidden = p.hidden.filter((x) =>
+        ['versions', 'downloads', 'multiplayer', 'tasks', 'more'].includes(x)
+      )
+    if (p.homeUrl !== undefined) a.homeUrl = p.homeUrl ? checkPageUrl(p.homeUrl) : ''
+    if (typeof p.useRemote === 'boolean') a.useRemote = p.useRemote
+    for (const k of ['homeFile', 'music', 'background'] as const) if (p[k] === '') a[k] = ''
+    state.appearance = a
+    win?.setTitle(a.title)
+    persist()
+    broadcast()
+    return a
+  })
+  on('contentPick', async (k: 'background' | 'music' | 'homeFile') => {
+    const value = await chooseContent(k, win!)
+    if (value) {
+      state.appearance = {
+        ...state.appearance,
+        [k]: value,
+        ...(k === 'homeFile' ? { useRemote: false } : {})
+      }
+      persist()
+      broadcast()
+    }
+    return state.appearance
+  })
+  on('homeLoad', () => loadHomepage(state.appearance))
+  on('homeExample', () => exportHomeExample(win!))
+  on('helpArticles', extraHelp)
+  on('helpFolder', openHelpFolder)
+  on('contentLink', (raw: string) => {
+    const u = new URL(raw)
+    if (!['http:', 'https:'].includes(u.protocol) || u.username || u.password)
+      throw Error('网页地址无效')
+    return shell.openExternal(u.href)
+  })
+  on('msAccounts', microsoftAccounts)
+  on('switchMs', async (id: string) => {
+    state.savedMicrosoft = state.microsoft = await selectMsAccount(id)
+    state.third = null
+    activeKind = 'microsoft'
+    persist()
+    broadcast()
+  })
+  on('removeMs', async (id: string) => {
+    state.savedMicrosoft = await logout(id)
+    if (activeKind === 'microsoft') {
+      state.microsoft = state.savedMicrosoft
+      if (!state.microsoft) activeKind = 'local'
+    }
+    persist()
+    broadcast()
+  })
+  on('savedThird', restoreThird)
+  on('useThird', async () => {
+    const id = await restoreThird()
+    if (!id) throw Error('未找到可用的第三方账户。')
+    state.third = id
+    state.microsoft = null
+    activeKind = 'third'
+    persist()
+    broadcast()
+  })
+  on('thirdLogin', async (k: 'authlib' | 'nide', url: string, user: string, pass: string) => {
+    state.third = await loginThird(win!, k, url, user, pass)
+    state.microsoft = null
+    activeKind = 'third'
+    persist()
+    broadcast()
+  })
+  on('forgetThird', async () => {
+    await forgetThird()
+    if (activeKind === 'third') activeKind = 'local'
+    state.third = null
+    persist()
+    broadcast()
+  })
+  on('skinAvatar', () => skinAvatar(state.microsoft, !!state.third))
+  on('skinStatus', (online: boolean) => skinStatus(online && !!state.microsoft, !!state.third))
+  on(
+    'offlineSkin',
+    (k: Parameters<typeof changeOffline>[1], name: string, model?: 'auto' | 'classic' | 'slim') =>
+      changeOffline(win!, k, name, model)
+  )
+  on('onlineSkin', (a: string, v: string) => {
+    if (!state.microsoft) throw Error('请先切换到微软账户')
+    return changeOnline(win!, a, v)
+  })
+  on('updateApp', updateApp)
+  on('customDownload', (url: string) => customDownload(win!, url, ctx.runTransfer))
+  on('cleanAssets', (remove: boolean) => cleanAssets(state.appearance, remove === true))
+  on('diagnose', async (kind: string) => {
+    if (kind === 'last') return lastDiagnostic ?? lastCrash()
+    if (kind === 'current') lastDiagnostic = await collectCrash(gameWorkDir())
+    else if (kind === 'import') {
+      const r = await dialog.showOpenDialog(win!, {
+        properties: ['openFile'],
+        filters: [{ name: '日志和诊断报告', extensions: ['log', 'txt', 'zip'] }]
+      })
+      if (r.canceled) return null
+      lastDiagnostic = await importReport(r.filePaths[0])
+    } else if (kind === 'export') {
+      const value = lastDiagnostic ?? (await lastCrash())
+      if (!value) throw Error('没有可导出的诊断信息')
+      await exportReport(win!, value)
+      return value
+    } else throw Error('无效诊断操作')
+    return lastDiagnostic
+  })
+  on('drop', dropFiles)
 }
 
+async function handleScript(argv: string[]): Promise<void> {
+  const target = parseLaunchRequest(argv, state.settings.gameDir)
+  if (!target) return
+  if (queue.busy || launching) throw Error('请等待当前任务完成')
+  if (state.settings.gameDir !== target.root) await selectRoot(target.root)
+  if (!state.versions.some((v) => v.id === target.id && !v.error))
+    throw Error('脚本指定的实例不存在或已损坏')
+  state.selected = target.id
+  persist()
+  broadcast()
+  await launch()
+}
+async function dropFiles(paths: string[]): Promise<string> {
+  if (
+    !Array.isArray(paths) ||
+    !paths.length ||
+    paths.length > 200 ||
+    !paths.every((x) => typeof x === 'string' && isAbsolute(x))
+  )
+    throw Error('请拖入本地文件')
+  if (paths.every((p) => extname(p).toLowerCase() === '.jar')) {
+    const dir = modDir()
+    await mkdir(dir, { recursive: true })
+    for (const p of paths) await copyFile(p, join(dir, basename(p)), constants.COPYFILE_EXCL)
+    return '已导入 ' + paths.length + ' 个模组'
+  }
+  if (paths.length !== 1) throw Error('请一次拖入一份主页、整合包或报告。')
+  const file = paths[0],
+    ext = extname(file).toLowerCase()
+  if (ext === '.json' || ext === '.xaml') {
+    state.appearance = {
+      ...state.appearance,
+      homeFile: await importContent('homeFile', file),
+      useRemote: false
+    }
+    persist()
+    broadcast()
+    return '已导入自定义主页'
+  }
+  let diagnostic = ext === '.log' || ext === '.txt'
+  if (ext === '.zip') {
+    const archive = await ZipArchive.open(file, 2 ** 31)
+    try {
+      const hasPack = archive.entries.some((e) =>
+        /(?:^|\/)(?:modrinth\.index\.json|manifest\.json|mmc-pack\.json|modpack\.(?:json|mrpack|zip)|mcbbs\.packmeta)$|(?:^|\/)versions\/[^/]+\/[^/]+\.json$/i.test(
+          e.name
+        )
+      )
+      diagnostic = !hasPack && archive.entries.some((e) => /\.(?:log|txt)$/i.test(e.name))
+    } finally {
+      await archive.close()
+    }
+  }
+  if (diagnostic) {
+    lastDiagnostic = await importReport(file)
+    await rememberCrash(lastDiagnostic)
+    return '诊断报告'
+  }
+  if (ext === '.zip' || ext === '.mrpack') {
+    await runTask(basename(file), (p, s) =>
+      installModpack(
+        state.settings.gameDir,
+        file,
+        p,
+        s,
+        packOptions(win, state.settings.javaPath, activateDirectory)
+      )
+    )
+    return '整合包导入完成'
+  }
+  throw Error('支持 JAR 模组、ZIP/MRPACK 整合包、主页和错误报告。')
+}
 function createWindow(): void {
   win = new BrowserWindow({
     width: 1160,
@@ -519,7 +859,7 @@ function createWindow(): void {
     minWidth: 840,
     minHeight: 600,
     show: false,
-    title: 'PCL 方境重构版',
+    title: state.appearance.title,
     icon,
     frame: process.platform === 'darwin',
     backgroundColor: '#f4f6fa',
@@ -544,6 +884,11 @@ function createWindow(): void {
     if (url !== page) event.preventDefault()
   })
   window.on('ready-to-show', () => window.show())
+  window.webContents.once('did-finish-load', () => {
+    void startupUpdates((msg) => window.webContents.send('launcher:notice', msg)).catch((e) =>
+      log('检查更新失败 · ' + message(e))
+    )
+  })
   window.on('closed', () => {
     win = null
     cancelAuth()
@@ -553,7 +898,8 @@ function createWindow(): void {
 }
 if (!app.requestSingleInstanceLock()) app.quit()
 else {
-  app.on('second-instance', () => {
+  app.on('second-instance', (_event, argv) => {
+    if (win) void handleScript(argv).catch((e) => dialog.showErrorBox('启动脚本', message(e)))
     if (win?.isMinimized()) win.restore()
     win?.focus()
   })
@@ -562,8 +908,10 @@ else {
     .then(async () => {
       electronApp.setAppUserModelId('app.fangjing.launcher')
       await initialize()
+      storeMediaProtocol(() => state.appearance)
       register()
       createWindow()
+      void handleScript(process.argv).catch((e) => dialog.showErrorBox('启动脚本', message(e)))
       void checkJava().catch((e) => log(message(e)))
       app.on('activate', () => {
         if (!win) createWindow()
@@ -575,7 +923,7 @@ else {
     })
   app.on('before-quit', () => {
     cancelAuth()
-    activeDownload?.abort()
+    queue.stop()
   })
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit()

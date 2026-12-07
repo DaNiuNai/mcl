@@ -16,7 +16,7 @@ export async function getLogDirectory(workDir: string): Promise<string> {
   return logs
 }
 
-function redact(text: string): string {
+export function redact(text: string): string {
   return text
     .replace(/\b(Bearer|Basic)[ \t]+[\w.~+/=-]+/gi, '$1 [已隐藏]')
     .replace(/\bXBL3\.0[ \t]+x=[^\s"',\]]+/gi, 'XBL3.0 [已隐藏]')

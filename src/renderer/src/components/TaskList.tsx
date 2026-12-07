@@ -1,7 +1,13 @@
 import type { InstallTask } from '../../../shared/launcher'
 import Icon from './Icon'
 
-const states = { running: '进行中', complete: '已完成', failed: '失败', cancelled: '已取消' }
+const states = {
+  queued: '排队中',
+  running: '进行中',
+  complete: '已完成',
+  failed: '失败',
+  cancelled: '已取消'
+}
 export default function TaskList({
   tasks,
   onDownloads,
@@ -9,10 +15,19 @@ export default function TaskList({
 }: {
   tasks: InstallTask[]
   onDownloads: () => void
-  cancel: () => void
+  cancel: (id?: string) => void
 }): React.JSX.Element {
+  const active = tasks.filter((t) => t.status === 'running')
   return (
     <section className="task-panel">
+      {active.length > 0 && (
+        <div className="extras-row task-summary">
+          <strong>{active.length} 项进行中</strong>
+          <span>{tasks.filter((t) => t.status === 'queued').length} 项排队</span>
+          <span>{(active.reduce((n, t) => n + (t.speed ?? 0), 0) / 1024).toFixed(0)} KiB/s</span>
+          <span>{active.reduce((n, t) => n + (t.workers ?? 0), 0)} 个传输线程</span>
+        </div>
+      )}
       {tasks.length === 0 ? (
         <div className="empty-panel">
           <span className="empty-icon">
@@ -43,12 +58,27 @@ export default function TaskList({
               </span>
             </div>
             <p>{t.stage}</p>
-            {t.status === 'running' && (
+            {!!t.steps?.length && (
+              <details>
+                <summary>任务步骤</summary>
+                <ol>
+                  {t.steps.map((x, i) => (
+                    <li key={i}>{x}</li>
+                  ))}
+                </ol>
+              </details>
+            )}
+            {(t.status === 'queued' || t.status === 'running') && (
               <>
                 <progress value={t.total ? t.completed : undefined} max={t.total || 1} />
                 <div className="task-bottom">
-                  <small>{t.total ? `${t.completed} / ${t.total}` : '正在准备…'}</small>
-                  <button className="text-btn" onClick={cancel}>
+                  <small>
+                    {t.total
+                      ? `${t.completed} / ${t.total}（剩余 ${Math.max(0, t.total - t.completed)}）`
+                      : '正在准备…'}{' '}
+                    · {((t.speed ?? 0) / 1024).toFixed(0)} KiB/s · {t.workers ?? 0} 个传输线程
+                  </small>
+                  <button className="text-btn" onClick={() => cancel(t.id)}>
                     取消任务
                   </button>
                 </div>

@@ -1,8 +1,13 @@
-import { useState } from 'react'
+import Toolbox from './Toolbox'
+import Updater from './Updater'
+import Diagnostics from './Diagnostics'
+import type { HelpArticle } from '../../../shared/desktop'
+import { useEffect, useState } from 'react'
 import GameConsole from './GameConsole'
 import { PanelCard, PanelIcon } from './Preferences'
 
 interface MoreProps {
+  initialDiagnostic?: boolean
   gameDir: string
   logs: string[]
   onRefresh: () => Promise<void>
@@ -29,7 +34,7 @@ const helpArticles = [
   {
     title: '为什么切换版本后看不到以前的存档？',
     category: '版本管理',
-    text: '查看「设置 → 启动设置」中的版本隔离。启用时，存档位于游戏目录的 versions/版本名/saves。关闭时，存档位于游戏目录的 saves。切换隔离模式后，游戏将从对应目录读取存档。导入的整合包始终使用独立目录。'
+    text: '查看「设置 → 启动设置」中的版本隔离。启用时，存档位于游戏目录的 versions/版本名/saves。关闭时，存档位于游戏目录的 saves。切换隔离模式后，游戏将从对应目录读取存档。导入的整合包默认使用独立目录。'
   },
   {
     title: '游戏内存不足或启动后闪退怎么办？',
@@ -64,9 +69,22 @@ type MoreTab = (typeof tabs)[number]['id']
 function HelpCenter(): React.JSX.Element {
   const [query, setQuery] = useState('')
   const [expanded, setExpanded] = useState('')
+  const [extra, setExtra] = useState<HelpArticle[]>([]),
+    [category, setCategory] = useState(''),
+    [msg, setMsg] = useState(''),
+    [rev, setRev] = useState(0)
+  useEffect(() => {
+    window.api
+      .helpArticles()
+      .then(setExtra)
+      .catch((e) => setMsg(String(e)))
+  }, [rev])
+  const all = [...helpArticles, ...extra]
   const needle = query.trim().toLowerCase()
-  const articles = helpArticles.filter((article) =>
-    (article.title + article.category + article.text).toLowerCase().includes(needle)
+  const articles = all.filter(
+    (article) =>
+      (!category || category === article.category) &&
+      (article.title + article.category + article.text).toLowerCase().includes(needle)
   )
 
   return (
@@ -81,9 +99,27 @@ function HelpCenter(): React.JSX.Element {
           onChange={(event) => setQuery(event.target.value)}
         />
       </label>
+      <div className="extras-row">
+        <select
+          aria-label="帮助分类"
+          value={category}
+          onChange={(e) => setCategory(e.target.value)}
+        >
+          <option value="">全部分类</option>
+          {[...new Set(all.map((a) => a.category))].map((c) => (
+            <option key={c}>{c}</option>
+          ))}
+        </select>
+        <button onClick={() => void window.api.openHelp().catch((e) => setMsg(String(e)))}>
+          打开自定义帮助目录
+        </button>
+        <button onClick={() => setRev(rev + 1)}>重新加载</button>
+      </div>
+      <small>可在帮助目录添加 Markdown 文章，或含 title、category、text 字段的 JSON 文件。</small>
+      {msg && <p>{msg}</p>}
       <div className="prefs-articles">
         {articles.map((article, index) => (
-          <article key={article.title} className="prefs-article">
+          <article key={article.title + ':' + index} className="prefs-article">
             <h3>
               <button
                 aria-expanded={expanded === article.title}
@@ -197,12 +233,13 @@ function EnvironmentInfo(): React.JSX.Element {
 
 export default function More({
   gameDir,
+  initialDiagnostic,
   logs,
   onRefresh,
   onOpenDirectory,
   onOpenExternal
 }: MoreProps): React.JSX.Element {
-  const [tab, setTab] = useState<MoreTab>('help')
+  const [tab, setTab] = useState<MoreTab>(initialDiagnostic ? 'logs' : 'help')
   const [logView, setLogView] = useState<'launcher' | 'game'>('launcher')
   const [filter, setFilter] = useState('')
   const [busy, setBusy] = useState(false)
@@ -251,6 +288,7 @@ export default function More({
         {tab === 'tools' && (
           <>
             <DimensionCalculator />
+            <Toolbox />
             <PanelCard icon="folder" title="游戏文件">
               <div className="prefs-path-control">
                 <code title={gameDir}>{gameDir || '尚未选择游戏目录'}</code>
@@ -268,6 +306,7 @@ export default function More({
             </PanelCard>
           </>
         )}
+        {tab === 'logs' && <Diagnostics />}
         {tab === 'logs' && (
           <PanelCard icon="terminal" title="运行日志">
             <nav className="prefs-tabs" aria-label="日志来源">
@@ -388,6 +427,7 @@ export default function More({
                 </button>
               </div>
             </PanelCard>
+            <Updater />
           </>
         )}
         {outcome.text && (

@@ -137,6 +137,10 @@ async function redeem(
 
 const vault = (): string => join(app.getPath('userData'), 'microsoft.bin')
 let account: Credentials | null = null
+let accounts: Credentials[] = []
+export function microsoftAccounts(): { name: string; uuid: string }[] {
+  return accounts.map((a) => ({ name: a.username, uuid: a.uuid }))
+}
 let pending: AbortController | undefined
 let refresh: { controller: AbortController; result: Promise<Credentials> } | undefined
 let storageError: Error | null = null
@@ -152,7 +156,7 @@ function ordered<T>(action: () => Promise<T>): Promise<T> {
   return result
 }
 
-function canStore(): boolean {
+export function canStore(): boolean {
   return (
     safeStorage.isEncryptionAvailable() &&
     (process.platform !== 'linux' || safeStorage.getSelectedStorageBackend() !== 'basic_text')
@@ -173,64 +177,97 @@ function validCredentials(value: Credentials): boolean {
   )
 }
 
-function save(value: Credentials, signal: AbortSignal): Promise<void> {
-  return ordered(async () => {
-    signal.throwIfAborted()
-    if (!canStore()) throw new Error('系统安全存储不可用，请启用系统钥匙串后重试。')
+async function writeAccounts(
+  list: Credentials[],
+  selected: Credentials | null,
+  signal?: AbortSignal
+): Promise<void> {
+  signal?.throwIfAborted()
+  if (!canStore()) throw Error('系统安全存储不可用，请启用钥匙串。')
+  if (!list.length) {
+    await rm(vault(), { force: true })
+  } else {
     const temp = vault() + '.' + randomUUID() + '.new'
     try {
-      await writeFile(temp, safeStorage.encryptString(JSON.stringify(value)), {
-        mode: 0o600,
-        flag: 'wx',
-        signal
-      })
-      signal.throwIfAborted()
-      // Publish the encrypted file and in-memory identity in the same event-loop turn.
+      await writeFile(
+        temp,
+        safeStorage.encryptString(JSON.stringify({ accounts: list, selected: selected?.uuid })),
+        { mode: 0o600, flag: 'wx', signal }
+      )
+      signal?.throwIfAborted()
       renameSync(temp, vault())
-      account = value
-      storageError = null
-    } catch (error) {
+    } finally {
       await rm(temp, { force: true })
-      throw error
     }
-  })
+  }
+  accounts = list
+  account = selected
+  storageError = null
 }
-
+function sameUuid(a: string, b: string): boolean {
+  return a.replaceAll('-', '').toLowerCase() === b.replaceAll('-', '').toLowerCase()
+}
+function save(value: Credentials, signal: AbortSignal): Promise<void> {
+  return ordered(() =>
+    writeAccounts([...accounts.filter((a) => !sameUuid(a.uuid, value.uuid)), value], value, signal)
+  )
+}
 export function restoreAccount(): Promise<string | null> {
   const atStart = revision
   return ordered(async () => {
-    let value: Credentials | null
-    let issue: Error | null = null
     try {
       const data = await readFile(vault())
-      if (!canStore()) throw new Error('系统安全存储不可用。')
-      value = JSON.parse(safeStorage.decryptString(data)) as Credentials
-      if (!validCredentials(value)) throw new Error('已保存的账户数据无效。')
-    } catch (error) {
-      value = null
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT')
-        issue = new Error(
-          '无法读取已保存的微软凭据，请解锁系统钥匙串并重启，或退出账户后重新登录。',
-          { cause: error }
-        )
-    }
-    if (atStart === revision) {
-      account = value
-      storageError = issue
+      if (!canStore()) throw Error('系统安全存储不可用')
+      const saved = JSON.parse(safeStorage.decryptString(data))
+      const list: Credentials[] = Array.isArray(saved.accounts) ? saved.accounts : [saved]
+      if (!list.every(validCredentials)) throw Error('账户数据无效')
+      if (atStart === revision) {
+        accounts = list
+        account =
+          list.find(
+            (a) => typeof saved.selected === 'string' && sameUuid(a.uuid, saved.selected)
+          ) ??
+          list[0] ??
+          null
+        if (!Array.isArray(saved.accounts)) await writeAccounts(list, account)
+        storageError = null
+      }
+    } catch (e) {
+      if (atStart === revision) {
+        accounts = []
+        account = null
+        storageError =
+          (e as NodeJS.ErrnoException).code === 'ENOENT'
+            ? null
+            : new Error('无法读取微软账户，请解锁系统钥匙串并重启，或退出后重新登录。', {
+                cause: e
+              })
+      }
     }
     return account?.username ?? (storageError ? '需要重新登录' : null)
   })
 }
-
-export async function logout(): Promise<void> {
+export async function selectMsAccount(uuid: string): Promise<string> {
   revision++
   cancelAuth()
-  account = null
-  storageError = null
-  await ordered(async () => {
-    await rm(vault(), { force: true })
-    // Earlier versions used a fixed temporary name that could survive cancellation.
-    await rm(vault() + '.new', { force: true })
+  return ordered(async () => {
+    const a = accounts.find((x) => x.uuid === uuid)
+    if (!a) throw Error('未找到微软账户')
+    await writeAccounts(accounts, a)
+    return a.username
+  })
+}
+export async function logout(uuid?: string): Promise<string | null> {
+  revision++
+  cancelAuth()
+  return ordered(async () => {
+    const list = accounts.filter((a) => a.uuid !== (uuid ?? account?.uuid)),
+      next = list.find((a) => a.uuid === account?.uuid) ?? list[0] ?? null
+    if (storageError && !accounts.length) {
+      await rm(vault(), { force: true })
+      storageError = null
+    } else await writeAccounts(list, next)
+    return next?.username ?? null
   })
 }
 
@@ -252,6 +289,8 @@ async function renew(value: Credentials, signal: AbortSignal): Promise<Credentia
     { ...tokens, refresh_token: tokens.refresh_token ?? value.refresh },
     signal
   )
+  if (!sameUuid(updated.uuid, value.uuid))
+    throw new Error('微软返回的角色与当前账户不匹配，请重新登录。')
   await save(updated, signal)
   signal.throwIfAborted()
   return updated

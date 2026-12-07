@@ -1,3 +1,5 @@
+import type { InstanceMetadata } from './instances'
+import type { Appearance, NetworkConfig, ThirdIdentity } from './desktop'
 export interface Settings {
   gameDir: string
   javaPath: string
@@ -14,7 +16,7 @@ export interface JavaInfo {
   version: string
   major: number
 }
-export interface GameVersion {
+export interface GameVersion extends InstanceMetadata {
   id: string
   type: string
   releaseTime: string
@@ -24,7 +26,12 @@ export interface GameVersion {
 export interface InstallTask {
   version: string
   loader?: 'fabric' | 'quilt'
-  status: 'running' | 'complete' | 'failed' | 'cancelled'
+  id?: string
+  steps?: string[]
+  speed?: number
+  workers?: number
+  bytes?: number
+  status: 'queued' | 'running' | 'complete' | 'failed' | 'cancelled'
   stage: string
   completed: number
   total: number
@@ -42,6 +49,9 @@ export interface LauncherState {
   servers: Server[]
   tasks: InstallTask[]
   logs: string[]
+  appearance: Appearance
+  network: NetworkConfig
+  third: ThirdIdentity | null
   launches: number
 }
 export interface DevicePrompt {

@@ -518,3 +518,25 @@
   color: var(--dl-muted);
   font-size: 12px;
 }
+.dl-key {
+  padding: 9px 15px;
+  font-size: 12px;
+  color: #53647a;
+}
+.dl-key summary {
+  cursor: pointer;
+}
+.dl-key form,
+.dl-key label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+.dl-key input {
+  min-width: 220px;
+  padding: 6px;
+  border: 1px solid #dce2eb;
+  border-radius: 5px;
+}

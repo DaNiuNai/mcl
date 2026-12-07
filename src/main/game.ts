@@ -1,4 +1,7 @@
 import { execFile, spawn } from 'node:child_process'
+import { constants as osConstants, freemem, setPriority, totalmem } from 'node:os'
+import { effectiveLaunch, instanceInfo } from './instances-config'
+import type { WindowBehavior } from '../shared/instances'
 import { createHash } from 'node:crypto'
 import { access, mkdir, mkdtemp, open, readdir, rm, symlink } from 'node:fs/promises'
 import { basename, delimiter, join, resolve } from 'node:path'
@@ -42,12 +45,18 @@ export async function detectJava(
   requiredMajor?: number,
   versionId?: string
 ): Promise<JavaRuntime | null> {
-  if (javaPath) return inspectJava(javaPath)
-  if (gameDir) {
+  if (gameDir && requiredMajor) {
     const component = await componentFor(gameDir, versionId, requiredMajor)
-    const managed = await managedJava(gameDir, requiredMajor, component)
-    if (managed) return managed
+    return chooseJava(requiredMajor, gameDir, javaPath, component).catch(() => null)
   }
+  if (gameDir && !javaPath) {
+    const runtime = await managedJava(gameDir)
+    if (runtime) return runtime
+  }
+  return findSystemJava(javaPath)
+}
+async function findSystemJava(javaPath?: string): Promise<JavaRuntime | null> {
+  if (javaPath) return inspectJava(javaPath)
   const executable = process.platform === 'win32' ? 'java.exe' : 'java'
   const candidates = new Set<string>()
   if (process.env.JAVA_HOME) candidates.add(join(process.env.JAVA_HOME, 'bin', executable))
@@ -77,7 +86,7 @@ async function chooseJava(
   const managed = !custom && (await managedJava(gameDir, required, component))
   if (managed) return managed
   const intel = needsIntelJava(component)
-  let java = await detectJava(custom)
+  let java = await findSystemJava(custom)
   if (!custom && (!java || java.major !== required || intel)) {
     const executable = process.platform === 'win32' ? 'java.exe' : 'java'
     const roots =
@@ -144,12 +153,104 @@ export interface LaunchOptions {
   width?: number
   height?: number
   isolated?: boolean
-  account?: { uuid: string; accessToken: string; xuid?: string; clientId?: string }
+  account?: {
+    uuid: string
+    accessToken: string
+    xuid?: string
+    clientId?: string
+    userType?: string
+  }
+  offlineUuid?: string
+  trustedJvmArgs?: string[]
+  launcherSize?: { width: number; height: number }
+  onStarted?: (behavior: WindowBehavior) => void
   server?: string
   onExit?: (exitCode: number | null, logPath: string) => void
 }
 
-function offlineUuid(name: string): string {
+const activeGames = new Map<string, Map<string, Set<number>>>()
+export function versionActive(root: string, id?: string): boolean {
+  const games = activeGames.get(resolve(root))
+  return !!games && (id ? !!games.get(id)?.size : games.size > 0)
+}
+export function splitLaunchArgs(text: string): string[] {
+  const args: string[] = []
+  let token = '',
+    quote = '',
+    started = false
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i]
+    if (char === '\\' && i + 1 < text.length && ['"', "'"].includes(text[i + 1])) {
+      token += text[++i]
+      started = true
+      continue
+    }
+    if (quote) {
+      if (char === quote) quote = ''
+      else token += char
+      continue
+    }
+    if (char === '"' || char === "'") {
+      quote = char
+      started = true
+    } else if (/\s/.test(char)) {
+      if (started) args.push(token)
+      token = ''
+      started = false
+    } else {
+      token += char
+      started = true
+    }
+  }
+  if (quote) throw new Error('启动参数包含未闭合的引号。')
+  if (started) args.push(token)
+  return args
+}
+async function beforeLaunch(
+  command: string,
+  wait: boolean,
+  cwd: string,
+  root: string,
+  id: string,
+  fd: number,
+  java: string
+): Promise<void> {
+  const win = process.platform === 'win32'
+  const child = spawn(
+    win ? process.env.ComSpec || 'cmd.exe' : '/bin/sh',
+    win ? ['/d', '/s', '/c', command] : ['-c', command],
+    {
+      cwd,
+      env: {
+        ...process.env,
+        MCL_GAME_DIR: cwd,
+        MCL_ROOT: root,
+        MCL_VERSION: id,
+        INST_MC_DIR: cwd,
+        INST_DIR: join(root, 'versions', id),
+        INST_ID: id,
+        INST_NAME: id,
+        INST_JAVA: java
+      },
+      windowsHide: true,
+      stdio: ['ignore', fd, fd]
+    }
+  )
+  await new Promise<void>((accept, reject) => {
+    child.once('error', reject)
+    if (wait)
+      child.once('exit', (code) =>
+        code === 0 ? accept() : reject(new Error('启动前命令退出，退出码 ' + code))
+      )
+    else
+      child.once('spawn', () => {
+        child.unref()
+        accept()
+      })
+  })
+}
+
+export function offlineUuid(name: string): string {
   const bytes = createHash('md5')
     .update('OfflinePlayer:' + name)
     .digest()
@@ -186,19 +287,34 @@ export async function launchGame(
   const id = safeId(options.versionId)
   const root = resolve(options.gameDir)
   const username = options.username.trim()
-  if (!/^[a-zA-Z0-9_]{1,16}$/.test(username))
+  if (options.account?.userType === 'mojang') {
+    if (!username || username.length > 16 || /[\p{Cc}\p{Cf}]/u.test(username))
+      throw new Error('认证服务器返回了无效角色名。')
+  } else if (!/^[a-zA-Z0-9_]{1,16}$/.test(username))
     throw new Error('角色名限 1～16 个英文字母、数字或下划线')
   const v = await localVersion(root, id)
   if (!v.mainClass || (!v.minecraftArguments && !v.arguments?.game?.length))
     throw new Error('版本描述文件不含完整的启动信息')
+  const config = effectiveLaunch(root, id)
+  const info = await instanceInfo(root, id, v)
+  const minJava = v.javaVersion?.majorVersion ?? 8
+  if (config.javaMajor && config.javaMajor < minJava)
+    throw new Error('实例要求 Java ' + minJava + ' 或更高版本。')
   const java = await chooseJava(
-    v.javaVersion?.majorVersion ?? 8,
+    config.javaMajor || minJava,
     root,
-    options.javaPath,
+    config.javaPath ?? options.javaPath,
     v.javaVersion?.component
   )
   const versionDir = join(root, 'versions', id)
-  const workDir = v.fangjingIsolated === true || options.isolated ? versionDir : root
+  const workDir = (info.isolated ?? options.isolated) ? versionDir : root
+  const server = options.server || config.server
+  const size =
+    config.windowMode === 'custom'
+      ? { width: config.width || 854, height: config.height || 480 }
+      : config.windowMode === 'launcher'
+        ? options.launcherSize || { width: 1160, height: 780 }
+        : options
   const jarId = safeId(v.jar ?? id)
   const jar = join(root, 'versions', jarId, jarId + '.jar')
   const libDir = join(root, 'libraries')
@@ -228,7 +344,7 @@ export async function launchGame(
     const account = options.account
     const values: Record<string, string> = {
       auth_player_name: username,
-      auth_uuid: account?.uuid.replaceAll('-', '') ?? offlineUuid(username),
+      auth_uuid: account?.uuid.replaceAll('-', '') ?? options.offlineUuid ?? offlineUuid(username),
       auth_access_token: account?.accessToken ?? '0',
       access_token: account?.accessToken ?? '0',
       auth_session: account
@@ -236,7 +352,7 @@ export async function launchGame(
         : '0',
       auth_xuid: account?.xuid ?? '',
       clientid: account?.clientId ?? '',
-      user_type: account ? 'msa' : 'legacy',
+      user_type: account ? account.userType || 'msa' : 'legacy',
       user_properties: '{}',
       profile_properties: '{}',
       version_name: id,
@@ -256,15 +372,15 @@ export async function launchGame(
       classpath_separator: delimiter,
       launcher_name: 'MCL',
       launcher_version: '1.0',
-      resolution_width: String(options.width ?? 854),
-      resolution_height: String(options.height ?? 480),
-      quickPlayMultiplayer: options.server ?? '',
+      resolution_width: String(size.width ?? 854),
+      resolution_height: String(size.height ?? 480),
+      quickPlayMultiplayer: server ?? '',
       quickPlayPath: join(logs, 'quickPlay.json')
     }
     const features = {
-      has_custom_resolution: !!(options.width || options.height),
-      is_quick_play_multiplayer: !!options.server,
-      has_quick_plays_support: !!options.server
+      has_custom_resolution: !!(size.width || size.height),
+      is_quick_play_multiplayer: !!server,
+      has_quick_plays_support: !!server
     }
     const defaultJvm = [
       ...(process.platform === 'darwin' &&
@@ -280,6 +396,17 @@ export async function launchGame(
       values,
       features
     )
+    // Forge's bootstrap excludes the unpatched client from its module layer. Its profile
+    // assumes the client JAR is named after the selected instance, which inherited installs share.
+    const ignorePrefix = '-DignoreList='
+    const ignoreIndex = jvm.findIndex((arg) => arg.startsWith(ignorePrefix))
+    if (ignoreIndex >= 0 && jarId !== id) {
+      const ignored = new Set(jvm[ignoreIndex].slice(ignorePrefix.length).split(','))
+      if (ignored.has(id + '.jar')) {
+        ignored.add(basename(jar))
+        jvm[ignoreIndex] = ignorePrefix + [...ignored].join(',')
+      }
+    }
     const game = expandArguments(
       v.arguments?.game?.length
         ? v.arguments.game
@@ -287,9 +414,9 @@ export async function launchGame(
       values,
       features
     )
-    if (options.server && !game.includes('--quickPlayMultiplayer')) {
+    if (server && !game.includes('--quickPlayMultiplayer')) {
       // URL handles IPv6 bracket notation as well as optional ports.
-      const url = new URL('minecraft://' + options.server)
+      const url = new URL('minecraft://' + server)
       if (!url.hostname || url.username || url.password || url.pathname || url.search || url.hash)
         throw new Error('服务器地址无效')
       game.push('--server', url.hostname.replace(/^\[|\]$/g, ''))
@@ -303,26 +430,90 @@ export async function launchGame(
       await requireFile(config)
       jvm.push(logging.argument.replace('${path}', config))
     }
-    const memory = Math.round(options.memoryMb ?? 2048)
+    if (config.windowMode === 'fullscreen' && !game.includes('--fullscreen'))
+      game.push('--fullscreen')
+    if (config.gc === 'g1') jvm.push('-XX:+UseG1GC')
+    if (config.gc === 'zgc') {
+      if (java.major < 15) throw new Error('ZGC 需要 Java 15 或以上。')
+      jvm.push('-XX:+UseZGC')
+    }
+    const memory =
+      config.memoryMode === 'auto'
+        ? Math.max(
+            512,
+            Math.min(
+              8192,
+              Math.floor(
+                Math.min(totalmem() * 0.3, freemem() * 0.7 + 1024 ** 3) / 1024 ** 2 / 256
+              ) * 256
+            )
+          )
+        : Math.round(config.memoryMb ?? options.memoryMb ?? 2048)
+    const extraJvm = splitLaunchArgs(config.jvmArgs || '')
+    const extraGame = splitLaunchArgs(config.gameArgs || '')
+
     if (!Number.isFinite(memory) || memory < 512 || memory > 16384)
       throw new Error('游戏内存必须介于 512 MB 和 16 GB 之间')
     const log = await open(logPath, 'a', 0o600)
     try {
-      const child = spawn(java.path, [...jvm, '-Xmx' + memory + 'M', v.mainClass, ...game], {
-        cwd: workDir,
-        stdio: ['ignore', log.fd, log.fd],
-        windowsHide: true,
-        detached: true
-      })
+      if (config.beforeCommand)
+        await beforeLaunch(
+          config.beforeCommand,
+          config.waitCommand !== false,
+          workDir,
+          root,
+          id,
+          log.fd,
+          java.path
+        )
+      const child = spawn(
+        java.path,
+        [
+          ...jvm,
+          '-Xmx' + memory + 'M',
+          ...extraJvm,
+          ...(options.trustedJvmArgs || []),
+          v.mainClass,
+          ...game,
+          ...extraGame
+        ],
+        {
+          cwd: workDir,
+          stdio: ['ignore', log.fd, log.fd],
+          windowsHide: true,
+          detached: true
+        }
+      )
       await new Promise<void>((accept, reject) => {
         child.once('error', reject)
         child.once('spawn', accept)
       })
       running = true
+      const games = activeGames.get(root) || new Map<string, Set<number>>()
+      activeGames.set(root, games)
+      const pids = games.get(id) || new Set<number>()
+      games.set(id, pids)
+      pids.add(child.pid!)
       child.once('exit', (code) => {
+        pids.delete(child.pid!)
+        if (!pids.size) games.delete(id)
+        if (!games.size) activeGames.delete(root)
         void rm(natives, { recursive: true, force: true }).catch(() => undefined)
         options.onExit?.(code, logPath)
       })
+      if (config.priority && config.priority !== 'normal') {
+        try {
+          setPriority(
+            child.pid!,
+            config.priority === 'high'
+              ? osConstants.priority.PRIORITY_HIGH
+              : osConstants.priority.PRIORITY_BELOW_NORMAL
+          )
+        } catch {
+          await log.write('系统拒绝更改进程优先级，继续以默认优先级运行。\n')
+        }
+      }
+      options.onStarted?.(config.behavior || 'keep')
       child.unref()
       return { pid: child.pid!, logPath }
     } finally {

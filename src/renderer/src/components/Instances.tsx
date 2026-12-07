@@ -1,7 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import type { GameVersion, LauncherState } from '../../../shared/launcher'
 import { PanelIcon } from './Preferences'
 import Icon from './Icon'
+import ModManager from './AdvancedMods'
+import InstanceManager, { RootManager } from './InstanceManager'
+import { categories } from '../../../shared/instances'
+import LaunchPreferences from './LaunchPreferences'
 import './Library.css'
 
 export interface LibraryProps {
@@ -14,7 +18,8 @@ const versionTypes: Record<string, string> = {
   release: '正式版',
   snapshot: '快照版',
   old_beta: '远古 Beta',
-  old_alpha: '远古 Alpha'
+  old_alpha: '远古 Alpha',
+  error: '损坏的实例'
 }
 
 function versionType(version: GameVersion): string {
@@ -26,161 +31,37 @@ function releaseDate(value: string): string {
   return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString('zh-CN')
 }
 
-function ModManager({
-  selected,
-  isolated,
-  switching
-}: {
-  selected: string
-  isolated: boolean
-  switching: boolean
-}): React.JSX.Element {
-  const [mods, setMods] = useState<string[] | null>(null)
-  const [query, setQuery] = useState('')
-  const [revision, setRevision] = useState(0)
-  const [loadedRevision, setLoadedRevision] = useState(-1)
-  const [busy, setBusy] = useState('')
-  const [error, setError] = useState('')
-
-  const blocked = !!busy || switching || revision !== loadedRevision
-
-  useEffect(() => {
-    let current = true
-    window.api.listMods(selected).then(
-      (files) => {
-        if (current) {
-          setMods(files)
-          setLoadedRevision(revision)
-        }
-      },
-      (failure: Error) => {
-        if (current) {
-          setError(failure.message)
-          setLoadedRevision(revision)
-        }
-      }
-    )
-    return () => {
-      current = false
-    }
-  }, [revision, selected])
-
-  async function change(name?: string): Promise<void> {
-    setBusy(name || 'import')
-    setError('')
-    try {
-      if (name) await window.api.toggleMod(name, selected)
-      else await window.api.addMods(selected)
-    } catch (failure) {
-      setError(failure instanceof Error ? failure.message : String(failure))
-    } finally {
-      setRevision((value) => value + 1)
-      setBusy('')
-    }
-  }
-
-  const filtered =
-    mods?.filter((name) => name.toLowerCase().includes(query.toLowerCase().trim())) || []
-  return (
-    <section className="prefs-card lib-card" aria-label="模组文件">
-      <div className="lib-section-head">
-        <div>
-          <h2>模组文件</h2>
-          <p className="lib-hint">
-            {isolated ? '此实例的独立目录' : '所有未隔离实例的共享目录'} ·{' '}
-            <code>{isolated ? 'versions/' + selected + '/mods' : 'mods'}</code>
-          </p>
-        </div>
-        <div className="lib-tools">
-          <button
-            className="prefs-button"
-            disabled={blocked}
-            onClick={() => {
-              setError('')
-              setRevision((n) => n + 1)
-            }}
-          >
-            <PanelIcon name="refresh" size={14} />
-            刷新
-          </button>
-          <button
-            className="prefs-button lib-primary"
-            disabled={blocked}
-            onClick={() => void change()}
-          >
-            {busy === 'import' ? '导入中…' : '导入模组'}
-          </button>
-        </div>
-      </div>
-      {!!mods?.length && (
-        <label className="prefs-search lib-search">
-          <PanelIcon name="search" size={16} />
-          <input
-            type="search"
-            value={query}
-            aria-label="筛选模组文件"
-            placeholder="按文件名查找模组"
-            onChange={(event) => setQuery(event.target.value)}
-          />
-        </label>
-      )}
-      {error && (
-        <p className="prefs-feedback error" role="alert">
-          {error}
-        </p>
-      )}
-      {mods === null && !error ? (
-        <p className="lib-message">正在读取模组文件…</p>
-      ) : filtered.length === 0 && (mods || !error) ? (
-        <p className="lib-message">
-          {mods?.length
-            ? '没有匹配的模组文件。'
-            : '目录中还没有模组。可导入与当前游戏版本和加载器兼容的 JAR 文件。'}
-        </p>
-      ) : (
-        <ul className="lib-list">
-          {filtered.map((name) => {
-            const enabled = !name.toLowerCase().endsWith('.disabled')
-            return (
-              <li key={name} className="lib-row">
-                <span className={'lib-status-dot' + (enabled ? ' active' : '')} />
-                <div className="lib-item-copy">
-                  <strong>{enabled ? name : name.slice(0, -9)}</strong>
-                  <small>{enabled ? '已启用' : '已停用'}</small>
-                </div>
-                <button
-                  role="switch"
-                  aria-label={name + ' 启用状态'}
-                  aria-checked={enabled}
-                  disabled={blocked}
-                  className="prefs-switch"
-                  onClick={() => void change(name)}
-                >
-                  <span />
-                </button>
-              </li>
-            )
-          })}
-        </ul>
-      )}
-    </section>
-  )
-}
-
 export default function Instances({
   state,
   onDownloads,
   onLaunch
 }: LibraryProps): React.JSX.Element {
-  const [tab, setTab] = useState<'versions' | 'mods'>('versions')
+  const [tab, setTab] = useState<'versions' | 'mods' | 'settings' | 'roots'>('versions')
+  const [detail, setDetail] = useState('')
+  const [group, setGroup] = useState('all')
   const [query, setQuery] = useState('')
   const [type, setType] = useState('')
   const [pending, setPending] = useState('')
   const [error, setError] = useState('')
   const busy = !!pending
   const versions = state.versions.filter(
-    (v) => (!type || v.type === type) && v.id.toLowerCase().includes(query.trim().toLowerCase())
+    (v) =>
+      (!type || v.type === type) &&
+      (group === 'hidden' ? v.category === 'hidden' : v.category !== 'hidden') &&
+      (group === 'favorite'
+        ? v.favorite
+        : group === 'all' ||
+          group === 'hidden' ||
+          (v.category && v.category !== 'auto'
+            ? v.category
+            : v.modded
+              ? 'modded'
+              : v.type === 'release'
+                ? 'normal'
+                : 'rare') === group) &&
+      (v.id + ' ' + (v.description || '')).toLowerCase().includes(query.trim().toLowerCase())
   )
+  const managed = state.versions.find((v) => v.id === detail)
   const selected = state.versions.find((v) => v.id === state.selected)
 
   async function run(action: string, callback: () => Promise<unknown>): Promise<void> {
@@ -206,24 +87,26 @@ export default function Instances({
     <section className="prefs-page lib-page" aria-label="实例管理">
       <div className="lib-navigation">
         <nav className="prefs-tabs lib-tabs" aria-label="实例管理分类">
-          <button
-            aria-current={tab === 'versions' ? 'page' : undefined}
-            onClick={() => {
-              setTab('versions')
-              setError('')
-            }}
-          >
-            本地实例
-          </button>
-          <button
-            aria-current={tab === 'mods' ? 'page' : undefined}
-            onClick={() => {
-              setTab('mods')
-              setError('')
-            }}
-          >
-            模组管理
-          </button>
+          {(
+            [
+              ['versions', '本地实例'],
+              ['mods', '模组管理'],
+              ['settings', '实例设置'],
+              ['roots', '目录列表']
+            ] as const
+          ).map(([key, label]) => (
+            <button
+              key={key}
+              aria-current={tab === key ? 'page' : undefined}
+              onClick={() => {
+                setTab(key)
+                setError('')
+                setDetail('')
+              }}
+            >
+              {label}
+            </button>
+          ))}
         </nav>
         <button
           className="prefs-link"
@@ -239,7 +122,23 @@ export default function Instances({
           {error}
         </p>
       )}
-      {tab === 'versions' ? (
+      {tab === 'roots' ? (
+        <RootManager current={state.settings.gameDir} />
+      ) : tab === 'versions' && managed ? (
+        <InstanceManager
+          key={managed.id}
+          root={state.settings.gameDir}
+          version={managed}
+          close={() => setDetail('')}
+          settings={() =>
+            void run('select', async () => {
+              await window.api.selectVersion(managed.id)
+              setDetail('')
+              setTab('settings')
+            })
+          }
+        />
+      ) : tab === 'versions' ? (
         <section className="prefs-card lib-card">
           <div className="lib-section-head">
             <div>
@@ -277,6 +176,21 @@ export default function Instances({
                   />
                 </label>
                 <select
+                  aria-label="实例分类"
+                  value={group}
+                  onChange={(e) => setGroup(e.target.value)}
+                >
+                  <option value="all">全部分类</option>
+                  <option value="favorite">收藏夹</option>
+                  {Object.entries(categories)
+                    .filter(([key]) => key !== 'auto')
+                    .map(([key, label]) => (
+                      <option key={key} value={key}>
+                        {label}
+                      </option>
+                    ))}
+                </select>
+                <select
                   aria-label="筛选版本类型"
                   value={type}
                   onChange={(event) => setType(event.target.value)}
@@ -295,14 +209,23 @@ export default function Instances({
                     <span
                       className={'lib-version-icon' + (v.id === state.selected ? ' selected' : '')}
                     >
-                      <Icon name="box" size={22} />
+                      {v.icon ? (
+                        <img className="lib-icon-image" src={v.icon} alt="" />
+                      ) : (
+                        <Icon name="box" size={22} />
+                      )}
                     </span>
                     <div className="lib-item-copy">
-                      <strong>{v.id}</strong>
+                      <strong>
+                        {v.favorite ? '★ ' : ''}
+                        {v.id}
+                      </strong>
+                      {v.description && <small>{v.description}</small>}
+                      {v.error && <small>{v.error}</small>}
                       <small>
                         {[
                           versionType(v),
-                          v.javaMajor && 'Java ' + v.javaMajor,
+                          v.javaMajor ? 'Java ' + v.javaMajor : '',
                           releaseDate(v.releaseTime)
                         ]
                           .filter(Boolean)
@@ -310,6 +233,13 @@ export default function Instances({
                       </small>
                     </div>
                     <div className="lib-tools">
+                      <button
+                        className="prefs-button"
+                        disabled={busy}
+                        onClick={() => setDetail(v.id)}
+                      >
+                        管理
+                      </button>
                       {v.id === state.selected ? (
                         <span className="lib-active-label">
                           <PanelIcon name="check" size={13} />
@@ -318,13 +248,17 @@ export default function Instances({
                       ) : (
                         <button
                           className="prefs-button"
-                          disabled={busy}
+                          disabled={busy || Boolean(v.error)}
                           onClick={() => void run('select', () => window.api.selectVersion(v.id))}
                         >
                           选用
                         </button>
                       )}
-                      <button className="prefs-button" disabled={busy} onClick={() => launch(v.id)}>
+                      <button
+                        className="prefs-button"
+                        disabled={busy || Boolean(v.error)}
+                        onClick={() => launch(v.id)}
+                      >
                         启动
                       </button>
                     </div>
@@ -348,7 +282,7 @@ export default function Instances({
             </div>
           )}
         </section>
-      ) : selected ? (
+      ) : selected && !selected.error ? (
         <>
           <label className="lib-instance-picker">
             管理实例
@@ -360,23 +294,33 @@ export default function Instances({
                 void run('select', () => window.api.selectVersion(event.target.value))
               }
             >
-              {state.versions.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.id}
-                </option>
-              ))}
+              {state.versions
+                .filter((v) => !v.error)
+                .map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.id}
+                  </option>
+                ))}
             </select>
           </label>
-          <ModManager
-            key={JSON.stringify([
-              state.settings.gameDir,
-              state.settings.isolated || selected.isolated,
-              state.selected
-            ])}
-            selected={state.selected}
-            switching={busy}
-            isolated={state.settings.isolated || Boolean(selected.isolated)}
-          />
+          {tab === 'settings' ? (
+            <LaunchPreferences
+              key={state.settings.gameDir + state.selected}
+              root={state.settings.gameDir}
+              id={state.selected}
+            />
+          ) : (
+            <ModManager
+              key={JSON.stringify([
+                state.settings.gameDir,
+                selected.isolated ?? state.settings.isolated,
+                state.selected
+              ])}
+              selected={state.selected}
+              switching={busy}
+              isolated={selected.isolated ?? state.settings.isolated}
+            />
+          )}
         </>
       ) : (
         <section className="prefs-card lib-empty">

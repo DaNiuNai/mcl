@@ -6,6 +6,7 @@ import type {
   ResourceProject,
   ResourceVersion
 } from '../../../shared/catalog'
+import ComponentInstaller from './ComponentInstaller'
 import './Downloads.css'
 
 export type DownloadSection = 'game' | ResourceKind
@@ -34,6 +35,7 @@ const sections: Record<DownloadSection, string> = {
 const types: Record<string, string> = {
   release: '正式版',
   snapshot: '快照版',
+  special: '愚人节版',
   old_alpha: '远古 Alpha',
   old_beta: '远古 Beta'
 }
@@ -146,36 +148,12 @@ function fileSize(bytes: number): string {
 function InstallPanel({
   entry,
   installedIds,
-  onInstall,
   busy,
   back
 }: Pick<DownloadsProps, 'installedIds' | 'onInstall' | 'busy'> & {
   entry: GameEntry
   back: () => void
 }): React.JSX.Element {
-  const [loader, setLoader] = useState<'vanilla' | 'fabric' | 'quilt'>('vanilla')
-  const [pending, setPending] = useState(false)
-  const [error, setError] = useState('')
-  const [done, setDone] = useState('')
-  const installed =
-    loader === 'vanilla'
-      ? installedIds.includes(entry.id)
-      : installedIds.some((id) => id.startsWith(`${loader}-loader-`) && id.endsWith(`-${entry.id}`))
-  const repair = installed && loader === 'vanilla'
-  const finished = done === loader || (installed && !repair)
-  async function install(): Promise<void> {
-    if (pending || busy || finished) return
-    setError('')
-    setPending(true)
-    try {
-      await onInstall(entry.id, loader === 'vanilla' ? undefined : loader)
-      setDone(loader)
-    } catch (failure) {
-      setError(message(failure))
-    } finally {
-      setPending(false)
-    }
-  }
   return (
     <div className="dl-stack">
       <button onClick={back} className="dl-back">
@@ -189,77 +167,36 @@ function InstallPanel({
         <div>
           <h2>Minecraft {entry.id}</h2>
           <p>
-            {types[entry.type] ?? entry.type} · {dateLabel(entry.releaseTime)} 发布
+            {types[gameCategory(entry)] ?? entry.type} · {dateLabel(entry.releaseTime)} 发布
           </p>
         </div>
       </div>
-      <div className="dl-panel dl-install">
-        <h3>安装配置</h3>
-        <fieldset disabled={pending || busy}>
-          <legend>模组加载器</legend>
-          {(['vanilla', 'fabric', 'quilt'] as const).map((value) => (
-            <label key={value} className={loader === value ? 'is-selected' : ''}>
-              <input
-                type="radio"
-                name="game-loader"
-                checked={loader === value}
-                onChange={() => {
-                  setLoader(value)
-                  setError('')
-                }}
-              />
-              <span>
-                <strong>{{ vanilla: '原版', fabric: 'Fabric', quilt: 'Quilt' }[value]}</strong>
-                <small>
-                  {
-                    {
-                      vanilla: '安装 Mojang 原版游戏',
-                      fabric: '安装 Fabric 稳定加载器',
-                      quilt: '安装 Quilt 加载器'
-                    }[value]
-                  }
-                </small>
-              </span>
-            </label>
-          ))}
-        </fieldset>
-        <div className="dl-external-loaders">
-          <span>官方安装器</span>
-          {(
-            [
-              ['Forge', 'https://files.minecraftforge.net/'],
-              ['NeoForge', 'https://neoforged.net/']
-            ] as const
-          ).map(([name, url]) => (
-            <button
-              className="dl-back"
-              key={name}
-              onClick={() =>
-                void window.api.openExternal(url).catch((failure) => setError(message(failure)))
-              }
-            >
-              {name} ↗
-            </button>
-          ))}
-        </div>
-        {error && (
-          <p role="alert" className="dl-error">
-            {error}
-          </p>
-        )}
-        <button
-          className="dl-primary"
-          disabled={finished || pending || busy}
-          onClick={() => void install()}
-        >
-          <Glyph name={finished ? 'check' : repair ? 'refresh' : 'save'} />
-          {pending ? '正在处理…' : finished ? '已安装' : repair ? '校验并修复原版文件' : '开始安装'}
-        </button>
-      </div>
+      <ComponentInstaller game={entry.id} busy={busy} installed={installedIds.includes(entry.id)} />
     </div>
   )
 }
 
+const aprilVersions = new Set([
+  '20w14infinite',
+  '20w14∞',
+  '3d shareware v1.34',
+  '1.rv-pre1',
+  '15w14a',
+  '2.0',
+  '22w13oneblockatatime',
+  '23w13a_or_b',
+  '24w14potato',
+  '25w14craftmine',
+  '26w14a'
+])
+function gameCategory(v: GameEntry): string {
+  if (v.type === 'special' || aprilVersions.has(v.id.toLowerCase())) return 'special'
+  if (v.type === 'snapshot') {
+    const date = new Date(Date.parse(v.releaseTime) + 2 * 3600 * 1000)
+    if (date.getUTCMonth() === 3 && date.getUTCDate() === 1) return 'special'
+  }
+  return v.type
+}
 function Games({ installedIds, onInstall, busy, loadVersions }: DownloadsProps): React.JSX.Element {
   const [refresh, setRefresh] = useState(0)
   const [active, setActive] = useState('release')
@@ -278,16 +215,33 @@ function Games({ installedIds, onInstall, busy, loadVersions }: DownloadsProps):
       />
     )
   const needle = search.trim().toLowerCase()
-  const filtered = (versions ?? []).filter(
+  const ordered = [...(versions ?? [])].sort(
+    (a, b) => Date.parse(b.releaseTime) - Date.parse(a.releaseTime)
+  )
+  const filtered = ordered.filter(
     (v) =>
-      (active === 'all' || active === v.type || (active === 'old' && v.type.startsWith('old_'))) &&
+      (active === 'all' ||
+        active === gameCategory(v) ||
+        (active === 'old' && v.type.startsWith('old_'))) &&
       v.id.toLowerCase().includes(needle)
   )
   if (needle)
     filtered.sort(
       (a, b) => Number(b.id.toLowerCase() === needle) - Number(a.id.toLowerCase() === needle)
     )
-  const latest = versions?.find((v) => v.type === 'release')
+  const latest = ordered.find((v) => gameCategory(v) === 'release')
+  const preview = ordered.find((v) => gameCategory(v) === 'snapshot')
+  const pinned =
+    active === 'snapshot'
+      ? [preview]
+      : active === 'release'
+        ? [
+            latest,
+            preview && latest && Date.parse(preview.releaseTime) > Date.parse(latest.releaseTime)
+              ? preview
+              : undefined
+          ]
+        : []
   return (
     <div className="dl-stack">
       <header className="dl-subhead">
@@ -300,19 +254,22 @@ function Games({ installedIds, onInstall, busy, loadVersions }: DownloadsProps):
           刷新清单
         </button>
       </header>
-      {latest && !search && active === 'release' && (
-        <button className="dl-latest" onClick={() => setSelected(latest)}>
-          <span className="dl-latest-art" aria-hidden="true">
-            <Glyph name="game" size={37} />
-          </span>
-          <span className="dl-latest-title">
-            <small>最新正式版</small>
-            <strong>Minecraft {latest.id}</strong>
-          </span>
-          <span className="dl-latest-date">{dateLabel(latest.releaseTime)} 发布</span>
-          <Glyph name="arrow" />
-        </button>
-      )}
+      {!search &&
+        pinned
+          .filter((v): v is GameEntry => !!v)
+          .map((v) => (
+            <button key={v.id} className="dl-latest" onClick={() => setSelected(v)}>
+              <span className="dl-latest-art" aria-hidden="true">
+                <Glyph name="game" size={37} />
+              </span>
+              <span className="dl-latest-title">
+                <small>{gameCategory(v) === 'release' ? '最新正式版' : '最新预览版'}</small>
+                <strong>Minecraft {v.id}</strong>
+              </span>
+              <span className="dl-latest-date">{dateLabel(v.releaseTime)} 发布</span>
+              <Glyph name="arrow" />
+            </button>
+          ))}
       <div className="dl-panel">
         <div className="dl-controls">
           <div className="dl-segments" aria-label="版本类型">
@@ -320,6 +277,7 @@ function Games({ installedIds, onInstall, busy, loadVersions }: DownloadsProps):
               ['release', '正式版'],
               ['snapshot', '快照版'],
               ['old', '远古版'],
+              ['special', '愚人节版'],
               ['all', '全部']
             ].map(([key, label]) => (
               <button
@@ -366,7 +324,7 @@ function Games({ installedIds, onInstall, busy, loadVersions }: DownloadsProps):
                   </span>
                   <span className="dl-game-id">
                     <strong>{v.id}</strong>
-                    <small>{types[v.type] ?? v.type}</small>
+                    <small>{types[gameCategory(v)] ?? v.type}</small>
                   </span>
                   {installedIds.includes(v.id) && (
                     <span className="dl-installed">
@@ -410,16 +368,52 @@ function ResourceIcon({
   )
 }
 
-function ResourceFiles({ version }: { version: ResourceVersion }): React.JSX.Element {
+function Dependency({
+  dep,
+  open
+}: {
+  dep: { id: string; title: string; required: boolean }
+  open: (p: ResourceProject) => void
+}): React.JSX.Element {
+  const info = useRequest(dep.id, () => window.api.resourceProject(dep.id))
+  return (
+    <span>
+      <button
+        className="dl-back"
+        disabled={!info.data}
+        onClick={() => {
+          if (info.data) open(info.data)
+        }}
+      >
+        {dep.required ? '必需前置' : '可选前置'} · {info.data?.title ?? dep.title}
+      </button>
+      {info.error && <small>{info.error}</small>}
+    </span>
+  )
+}
+function ResourceFiles({
+  version,
+  kind,
+  openProject
+}: {
+  version: ResourceVersion
+  kind: ResourceKind
+  openProject: (p: ResourceProject) => void
+}): React.JSX.Element {
   const [saving, setSaving] = useState('')
   const [saved, setSaved] = useState('')
   const [error, setError] = useState('')
-  async function save(name: string): Promise<void> {
+  async function save(name: string, install = false): Promise<void> {
     setSaving(name)
     setError('')
     try {
-      const path = await window.api.saveResource(version.id, name)
-      if (path) setSaved(path)
+      if (install) {
+        await window.api.installOnlinePack(version.id, name)
+        setSaved('整合包安装完成')
+      } else {
+        const path = await window.api.resourceSave(kind, version.id, name)
+        if (path) setSaved('已保存到 ' + path)
+      }
     } catch (failure) {
       setError(message(failure))
     } finally {
@@ -434,13 +428,26 @@ function ResourceFiles({ version }: { version: ResourceVersion }): React.JSX.Ele
             {file.name}
             <small>{fileSize(file.size)}</small>
           </span>
+          {kind === 'modpack' && (
+            <button
+              className="dl-primary"
+              disabled={!!saving}
+              onClick={() => void save(file.name, true)}
+            >
+              安装整合包
+            </button>
+          )}
           <button className="dl-button" disabled={!!saving} onClick={() => void save(file.name)}>
             <Glyph name="save" size={14} />
             {saving === file.name ? '保存中…' : '另存为'}
           </button>
         </div>
       ))}
-      {saved && <p role="status">已保存到 {saved}</p>}
+      {kind !== 'modpack' &&
+        version.dependencies?.map((dep) => (
+          <Dependency key={dep.id} dep={dep} open={openProject} />
+        ))}
+      {saved && <p role="status">{saved}</p>}
       {error && (
         <p className="dl-error" role="alert">
           {error}
@@ -460,6 +467,8 @@ function ProjectDetail({
   back: () => void
 }): React.JSX.Element {
   const [refresh, setRefresh] = useState(0)
+  const [child, setChild] = useState<ResourceProject>()
+  const [webError, setWebError] = useState('')
   const [limit, setLimit] = useState(20)
   const [open, setOpen] = useState('')
   const { data, error } = useRequest(String(refresh), () =>
@@ -469,6 +478,15 @@ function ProjectDetail({
       filters.kind === 'datapack' ? 'datapack' : filters.loader
     )
   )
+  if (child)
+    return (
+      <ProjectDetail
+        key={child.id}
+        project={child}
+        filters={{ ...filters, kind: 'mod' }}
+        back={() => setChild(undefined)}
+      />
+    )
   return (
     <div className="dl-stack">
       <button className="dl-back" onClick={back}>
@@ -484,6 +502,15 @@ function ProjectDetail({
           </p>
         </div>
       </div>
+      <button
+        className="dl-back"
+        onClick={() =>
+          void window.api.resourceWebsite(project.id).catch((e) => setWebError(message(e)))
+        }
+      >
+        在 {project.source === 'curseforge' ? 'CurseForge' : 'Modrinth'} 查看项目 ↗
+      </button>
+      {webError && <p className="dl-error">{webError}</p>}
       <p className="dl-description">{project.description}</p>
       <div className="dl-panel">
         <h3 className="dl-list-heading">可下载版本{data && <small>{data.length}</small>}</h3>
@@ -514,7 +541,9 @@ function ProjectDetail({
                   <small>{dateLabel(v.published)}</small>
                   <Glyph name="arrow" size={15} />
                 </button>
-                {open === v.id && <ResourceFiles version={v} />}
+                {open === v.id && (
+                  <ResourceFiles version={v} kind={filters.kind} openProject={setChild} />
+                )}
               </div>
             ))}
             {data.length > limit && (
@@ -553,23 +582,30 @@ function Catalog({
     gameVersion: '',
     loader: '',
     sort: 'downloads',
+    source: 'all',
     page: 1
   })
   const [fields, setFields] = useState(filters)
+  const [key, setKey] = useState('')
+  const [keyMessage, setKeyMessage] = useState('')
+
   const [refresh, setRefresh] = useState(0)
   const [project, setProject] = useState<ResourceProject>()
+  const tags = useRequest(JSON.stringify([kind, fields.source, refresh]), () =>
+    window.api.resourceTags(kind, fields.source ?? 'all')
+  )
   const { data, error } = useRequest(JSON.stringify([filters, refresh]), () =>
     window.api.searchResources(filters)
   )
   if (project)
     return <ProjectDetail project={project} filters={filters} back={() => setProject(undefined)} />
-  const pages = Math.ceil((data?.total ?? 0) / 12)
+  const pages = data?.pages ?? Math.ceil((data?.total ?? 0) / 12)
   return (
     <div className="dl-stack">
       <header className="dl-subhead">
         <div>
           <h2>{sections[kind]}</h2>
-          <p>Modrinth 社区资源</p>
+          <p>Modrinth · CurseForge</p>
         </div>
         {kind === 'modpack' && (
           <button
@@ -628,6 +664,29 @@ function Catalog({
           </select>
         )}
         <select
+          aria-label="资源来源"
+          value={fields.source}
+          onChange={(e) =>
+            setFields({ ...fields, source: e.target.value as CatalogSearch['source'], tag: '' })
+          }
+        >
+          <option value="all">全部来源</option>
+          <option value="modrinth">Modrinth</option>
+          <option value="curseforge">CurseForge</option>
+        </select>
+        <select
+          aria-label="资源标签"
+          value={fields.tag ?? ''}
+          onChange={(e) => setFields({ ...fields, tag: e.target.value })}
+        >
+          <option value="">全部标签</option>
+          {tags.data?.map((t) => (
+            <option key={t.value} value={t.value}>
+              {t.label}
+            </option>
+          ))}
+        </select>
+        <select
           aria-label="资源排序"
           value={fields.sort}
           onChange={(e) => setFields({ ...fields, sort: e.target.value as CatalogSearch['sort'] })}
@@ -639,7 +698,82 @@ function Catalog({
         <button className="dl-primary" type="submit">
           搜索
         </button>
+        <button
+          className="dl-button"
+          type="button"
+          onClick={() =>
+            void window.api.currentResourceFilter().then(
+              (v) => {
+                const next = {
+                  ...fields,
+                  gameVersion: v.gameVersion,
+                  loader: kind === 'mod' || kind === 'modpack' ? v.loader : '',
+                  page: 1
+                }
+                setFields(next)
+                setFilters(next)
+                setImportError('')
+              },
+              (e) => setImportError(message(e))
+            )
+          }
+        >
+          按当前实例筛选
+        </button>
       </form>
+      <details className="dl-panel dl-key">
+        <summary>资源来源与中文名称</summary>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            void window.api.setCurseKey(key.trim()).then(
+              () => {
+                setKey('')
+                setKeyMessage('已更新当前会话凭证')
+                setRefresh((n) => n + 1)
+              },
+              (e) => setKeyMessage(message(e))
+            )
+          }}
+        >
+          <label>
+            CurseForge Core API Key
+            <input
+              type="password"
+              value={key}
+              autoComplete="off"
+              placeholder="或设置 MCL_CURSEFORGE_API_KEY"
+              onChange={(e) => setKey(e.target.value)}
+            />
+          </label>
+          <button className="dl-button">应用到本次会话</button>
+        </form>
+        <div className="dl-custom-names">
+          <button
+            className="dl-button"
+            onClick={() =>
+              void window.api.importResourceNames().then(
+                (count) => {
+                  if (count !== null) {
+                    setKeyMessage('已导入 ' + count + ' 个名称')
+                    setRefresh((v) => v + 1)
+                  }
+                },
+                (e) => setKeyMessage(message(e))
+              )
+            }
+          >
+            导入中文映射
+          </button>
+          <small>JSON 格式，例如 {'{"钠": "Sodium"}'}。自定义映射优先于内置别名。</small>
+        </div>
+        {keyMessage && <p>{keyMessage}</p>}
+      </details>
+      {data?.warning && (
+        <p className="dl-description" role="status">
+          {data.warning}
+        </p>
+      )}
       <div className="dl-panel">
         <h3 className="dl-list-heading">
           {filters.query ? '搜索结果' : filters.sort === 'downloads' ? '热门资源' : '资源列表'}
@@ -648,7 +782,7 @@ function Catalog({
         {error ? (
           <Notice retry={() => setRefresh(refresh + 1)}>{error}</Notice>
         ) : !data ? (
-          <Notice>正在从 Modrinth 获取资源…</Notice>
+          <Notice>正在获取社区资源…</Notice>
         ) : !data.projects.length ? (
           <Notice>
             <Glyph name="searchEmpty" />
@@ -663,7 +797,8 @@ function Catalog({
                   <strong>{p.title}</strong>
                   <span>{p.description}</span>
                   <small>
-                    {p.author} · {countFormat.format(p.downloads)} 次下载
+                    {p.source === 'curseforge' ? 'CurseForge' : 'Modrinth'} · {p.author} ·{' '}
+                    {countFormat.format(p.downloads)} 次下载
                   </small>
                 </span>
                 <Glyph name="arrow" size={15} />

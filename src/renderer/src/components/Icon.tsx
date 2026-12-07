@@ -145,7 +145,10 @@ export function BrandMark(): React.JSX.Element {
     </svg>
   )
 }
-export function Avatar(): React.JSX.Element {
+export function Avatar({ image }: { image?: string } = {}): React.JSX.Element {
+  if (image)
+    return <img className="avatar" alt="" src={image} style={{ imageRendering: 'pixelated' }} />
+
   return (
     <svg className="avatar" viewBox="0 0 16 16" shapeRendering="crispEdges" aria-hidden="true">
       <rect width="16" height="16" fill="#83b1bb" />

@@ -142,6 +142,33 @@ export class ZipArchive {
     }
   }
 
+  async readTextTail(entry: ZipEntry, maxBytes: number): Promise<string> {
+    if (entry.size <= maxBytes) return this.readText(entry, maxBytes)
+    const ring = Buffer.alloc(maxBytes)
+    let position = 0
+    await this.extract(
+      entry,
+      new Writable({
+        write(chunk: Buffer, _enc, done) {
+          if (chunk.length >= maxBytes) {
+            chunk.copy(ring, 0, chunk.length - maxBytes)
+            position = 0
+          } else {
+            const first = Math.min(maxBytes - position, chunk.length)
+            chunk.copy(ring, position, 0, first)
+            if (first < chunk.length) chunk.copy(ring, 0, first)
+            position = (position + chunk.length) % maxBytes
+          }
+          done()
+        }
+      })
+    )
+    const text = Buffer.concat([ring.subarray(position), ring.subarray(0, position)]).toString(
+      'utf8'
+    )
+    const newline = text.indexOf('\n')
+    return newline >= 0 ? text.slice(newline + 1) : '[省略超长单行]'
+  }
   async readText(entry: ZipEntry, maxBytes: number, signal?: AbortSignal): Promise<string> {
     if (entry.size > maxBytes) throw new Error('ZIP 元数据过大')
     const chunks: Buffer[] = []

@@ -1,3 +1,4 @@
+import './assets/extras.css'
 import { useCallback, useEffect, useState } from 'react'
 import type { CSSProperties } from 'react'
 import type { LauncherState } from '../../shared/launcher'
@@ -29,15 +30,32 @@ function explain(e: unknown): string {
 }
 function App(): React.JSX.Element {
   const [state, setState] = useState<LauncherState | null>(null)
-  const [page, setPage] = useState<Page>('home')
+  const [requestedPage, setPage] = useState<Page>('home')
+  const page = state?.appearance.hidden.includes(requestedPage) ? 'home' : requestedPage
   const [account, setAccount] = useState(false)
   const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null)
   const [launching, setLaunching] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
+  const [avatar, setAvatar] = useState('')
+  useEffect(() => {
+    let live = true
+    window.api
+      .skinAvatar()
+      .then((s) => {
+        if (live) setAvatar(s)
+      })
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [state?.microsoft, state?.username, state?.third?.uuid, account])
+  const [dropTab, setDropTab] = useState('')
+  const [mediaPaused, setMediaPaused] = useState(false)
   const [failure, setFailure] = useState('')
   useEffect(() => {
     let alive = true,
       received = false
+    const offNotice = window.api.onNotice((text) => setNotice({ text, error: false }))
     const offGame = window.api.onGameError((text) => setNotice({ text, error: true }))
     const off = window.api.onState((data) => {
       received = true
@@ -51,6 +69,7 @@ function App(): React.JSX.Element {
       .catch((e) => setFailure(explain(e)))
     return () => {
       alive = false
+      offNotice()
       offGame()
       off()
     }
@@ -97,6 +116,35 @@ function App(): React.JSX.Element {
       setNotice({ text: explain(e), error: true })
     }
   }
+  useEffect(() => {
+    if (!state) return
+    document.title = state.appearance.title
+  }, [state?.appearance.title, state])
+  useEffect(() => {
+    const over = (e: DragEvent): void => {
+      if (e.dataTransfer?.types.includes('Files')) e.preventDefault()
+    }
+    const drop = (e: DragEvent): void => {
+      if (!e.dataTransfer?.files.length) return
+      e.preventDefault()
+      void window.api
+        .dropFiles(Array.from(e.dataTransfer.files))
+        .then((text) => {
+          setNotice({ text, error: false })
+          if (text === '诊断报告') {
+            setDropTab(String(Date.now()))
+            setPage('more')
+          }
+        })
+        .catch((e) => setNotice({ text: explain(e), error: true }))
+    }
+    window.addEventListener('dragover', over)
+    window.addEventListener('drop', drop)
+    return () => {
+      window.removeEventListener('dragover', over)
+      window.removeEventListener('drop', drop)
+    }
+  }, [])
   if (!state)
     return (
       <main className="loading-screen">
@@ -110,18 +158,20 @@ function App(): React.JSX.Element {
     return (
       <div className="nav-group">
         <p>{label}</p>
-        {items.map((k) => (
-          <button
-            key={k}
-            aria-current={page === k ? 'page' : undefined}
-            className={page === k ? 'active' : ''}
-            onClick={() => setPage(k)}
-          >
-            <Icon name={pages[k].icon} />
-            <span>{pages[k].label}</span>
-            {k === 'tasks' && busy && <i className="nav-dot" />}
-          </button>
-        ))}
+        {items
+          .filter((k) => !state!.appearance.hidden.includes(k))
+          .map((k) => (
+            <button
+              key={k}
+              aria-current={page === k ? 'page' : undefined}
+              className={page === k ? 'active' : ''}
+              onClick={() => setPage(k)}
+            >
+              <Icon name={pages[k].icon} />
+              <span>{pages[k].label}</span>
+              {k === 'tasks' && busy && <i className="nav-dot" />}
+            </button>
+          ))}
       </div>
     )
   }
@@ -130,11 +180,22 @@ function App(): React.JSX.Element {
       className={'launcher platform-' + window.api.platform}
       style={{ '--accent': state.settings.accent } as CSSProperties}
     >
+      {state.appearance.music && !mediaPaused && (
+        <audio
+          autoPlay
+          loop
+          key={state.appearance.music}
+          ref={(el) => {
+            if (el) el.volume = state.appearance.volume
+          }}
+          src={'mcl-media://music/' + encodeURIComponent(state.appearance.music)}
+        />
+      )}
       <aside className="app-sidebar">
         <div className="sidebar-brand">
           <BrandMark />
           <div>
-            <strong>PCL 方境</strong>
+            <strong>{state.appearance.title}</strong>
             <small>第三方重构版</small>
           </div>
         </div>
@@ -143,12 +204,12 @@ function App(): React.JSX.Element {
           {navGroup('启动器', ['tasks', 'settings', 'more'])}
         </nav>
         <button className="account-switch" onClick={() => setAccount(true)}>
-          <Avatar />
+          <Avatar image={avatar} />
           <span>
-            <strong>{state.microsoft || state.username}</strong>
+            <strong>{state.third?.name || state.microsoft || state.username}</strong>
             <small>
               <i />
-              {state.microsoft ? '微软账户' : '离线账户'}
+              {state.third ? '第三方账户' : state.microsoft ? '微软账户' : '离线账户'}
             </small>
           </span>
           <Icon name="swap" size={16} />
@@ -167,7 +228,16 @@ function App(): React.JSX.Element {
             <strong>{pages[page].label}</strong>
           </div>
           <div className="window-side">
-            <button className="top-status" onClick={() => setPage('tasks')}>
+            {state.appearance.music && (
+              <button className="text-btn" onClick={() => setMediaPaused(!mediaPaused)}>
+                {mediaPaused ? '播放音乐' : '暂停音乐'}
+              </button>
+            )}
+            <button
+              className="top-status"
+              disabled={state.appearance.hidden.includes('tasks')}
+              onClick={() => setPage('tasks')}
+            >
               <i />
               {busy ? '任务进行中' : '启动器就绪'}
             </button>
@@ -226,16 +296,16 @@ function App(): React.JSX.Element {
                 loadVersions={window.api.listVersions}
                 onInstall={install}
                 onImportPack={window.api.importPack}
-                busy={busy}
+                busy={false}
               />
             )}
             {page === 'tasks' && (
               <TaskList
                 tasks={state.tasks}
                 onDownloads={() => setPage('downloads')}
-                cancel={() =>
+                cancel={(id) =>
                   void window.api
-                    .cancelInstall()
+                    .cancelInstall(id)
                     .catch((e) => setNotice({ text: explain(e), error: true }))
                 }
               />
@@ -254,6 +324,8 @@ function App(): React.JSX.Element {
             )}
             {page === 'more' && (
               <More
+                key={dropTab}
+                initialDiagnostic={Boolean(dropTab)}
                 gameDir={state.settings.gameDir}
                 logs={state.logs}
                 onRefresh={window.api.refresh}

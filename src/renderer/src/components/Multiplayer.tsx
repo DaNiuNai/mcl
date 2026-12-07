@@ -83,7 +83,8 @@ export default function Multiplayer({
   const [pending, setPending] = useState('')
   const [outcome, setOutcome] = useState({ text: '', error: false })
   const busy = !!pending
-  const canJoin = state.versions.some((v) => v.id === state.selected)
+  const available = state.versions.filter((v) => !v.error)
+  const canJoin = available.some((v) => v.id === state.selected)
 
   async function run(action: string, task: () => Promise<void>, message = ''): Promise<void> {
     setPending(action)
@@ -131,7 +132,7 @@ export default function Multiplayer({
   return (
     <section className="prefs-page lib-page lib-multiplayer" aria-label="多人联机">
       <div className="lib-connection-context">
-        {state.versions.length ? (
+        {available.length ? (
           <label className="lib-instance-picker">
             联机使用的实例
             <select
@@ -141,7 +142,7 @@ export default function Multiplayer({
                 void run('select', () => window.api.selectVersion(event.target.value))
               }
             >
-              {state.versions.map((v) => (
+              {available.map((v) => (
                 <option key={v.id} value={v.id}>
                   {v.id}
                 </option>

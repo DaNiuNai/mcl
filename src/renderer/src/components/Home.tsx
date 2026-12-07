@@ -1,5 +1,6 @@
 import type { LauncherState } from '../../../shared/launcher'
 import Icon from './Icon'
+import CustomHome from './CustomHome'
 import QuickArt from './QuickArt'
 
 export type Page = 'home' | 'versions' | 'downloads' | 'multiplayer' | 'tasks' | 'settings' | 'more'
@@ -22,11 +23,44 @@ export default function Home({
     { page: 'downloads', title: '下载中心', desc: '安装游戏与扩展资源' },
     { page: 'multiplayer', title: '多人联机', desc: '加入服务器或局域网' }
   ] as const
+  const availableCards = cards.filter((c) => !state.appearance.hidden.includes(c.page))
   const task = state.tasks.find((t) => t.status === 'running')
-  const selected = state.versions.find((v) => v.id === state.selected)
+  const selected = state.versions.find((v) => v.id === state.selected && !v.error)
+  const showVersions = !state.appearance.hidden.includes('versions')
+  const showTasks = !state.appearance.hidden.includes('tasks')
+  const showDownloads = !state.appearance.hidden.includes('downloads')
+  const action = task
+    ? showTasks
+      ? '查看安装进度'
+      : '任务进行中'
+    : launching
+      ? '正在启动…'
+      : selected
+        ? '启动游戏'
+        : showDownloads
+          ? '安装游戏'
+          : '选择游戏目录'
+  function primary(): void {
+    if (task) navigate('tasks')
+    else if (selected) launch()
+    else navigate(showDownloads ? 'downloads' : 'settings')
+  }
   return (
     <div className="home-page">
-      <section className="landscape-hero" aria-label="Minecraft Java 版启动面板">
+      <section
+        className="landscape-hero"
+        style={
+          state.appearance.background
+            ? {
+                backgroundImage:
+                  'url("mcl-media://background/' +
+                  encodeURIComponent(state.appearance.background) +
+                  '")'
+              }
+            : undefined
+        }
+        aria-label="Minecraft Java 版启动面板"
+      >
         <div className="hero-content">
           <div className="hero-edition">
             <span className="edition-mark">◈</span> JAVA EDITION
@@ -40,38 +74,45 @@ export default function Home({
           <div className="hero-actions">
             <button
               className="hero-primary"
-              onClick={() =>
-                task ? navigate('tasks') : selected ? launch() : navigate('downloads')
-              }
-              disabled={launching}
+              onClick={primary}
+              disabled={launching || Boolean(task && !showTasks)}
             >
               <Icon name={task ? 'tasks' : selected ? 'play' : 'download'} size={17} />
-              {task ? '查看安装进度' : launching ? '正在启动…' : selected ? '启动游戏' : '安装游戏'}
+              {action}
             </button>
-            <button className="hero-secondary" onClick={() => navigate('versions')}>
-              <Icon name="stack" size={16} />
-              选择版本
-            </button>
+            {showVersions && (
+              <button className="hero-secondary" onClick={() => navigate('versions')}>
+                <Icon name="stack" size={16} />
+                选择版本
+              </button>
+            )}
           </div>
         </div>
       </section>
-      <section>
-        <div className="section-heading">
-          <h2>快捷入口</h2>
-        </div>
-        <div className="quick-grid">
-          {cards.map((c) => (
-            <button className="quick-card" key={c.page} onClick={() => navigate(c.page)}>
-              <QuickArt kind={c.page} />
-              <span>
-                <strong>{c.title}</strong>
-                <small>{c.desc}</small>
-              </span>
-              <Icon name="chevron" size={15} />
-            </button>
-          ))}
-        </div>
-      </section>
+      {(state.appearance.useRemote ? state.appearance.homeUrl : state.appearance.homeFile) && (
+        <CustomHome
+          source={state.appearance.useRemote ? state.appearance.homeUrl : state.appearance.homeFile}
+        />
+      )}
+      {availableCards.length > 0 && (
+        <section>
+          <div className="section-heading">
+            <h2>快捷入口</h2>
+          </div>
+          <div className="quick-grid">
+            {availableCards.map((c) => (
+              <button className="quick-card" key={c.page} onClick={() => navigate(c.page)}>
+                <QuickArt kind={c.page} />
+                <span>
+                  <strong>{c.title}</strong>
+                  <small>{c.desc}</small>
+                </span>
+                <Icon name="chevron" size={15} />
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
       <section>
         <div className="section-heading">
           <h2>运行环境</h2>

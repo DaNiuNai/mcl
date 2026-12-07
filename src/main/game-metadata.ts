@@ -1,3 +1,5 @@
+import { instanceInfo } from './instances-config'
+import type { InstanceMetadata } from '../shared/instances'
 import { readFile, readdir } from 'node:fs/promises'
 import { release } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -52,7 +54,7 @@ export interface CatalogVersion {
   releaseTime: string
 }
 
-export interface InstalledVersion extends CatalogVersion {
+export interface InstalledVersion extends CatalogVersion, InstanceMetadata {
   javaMajor: number
   isolated?: boolean
 }
@@ -180,6 +182,21 @@ export async function localVersion(
 ): Promise<Version> {
   safeId(id)
   if (visited.has(id) || visited.size > 32) throw new Error('版本继承关系存在循环或层数过多')
+  if (!visited.size) {
+    const record = await readFile(
+      join(root, 'versions', id, '.fangjing-components.json'),
+      'utf8'
+    ).catch((error) => {
+      if (error.code === 'ENOENT') return undefined
+      throw error
+    })
+    if (record) {
+      const choice = JSON.parse(record) as { source: string; isolated: boolean }
+      const source = safeId(choice.source)
+      const version = await localVersion(root, source, new Set(['']))
+      return { ...version, id, jar: version.jar ?? source, fangjingIsolated: choice.isolated }
+    }
+  }
   visited.add(id)
   const file = join(root, 'versions', id, id + '.json')
   const data: Version = JSON.parse(await readFile(file, 'utf8'))
@@ -197,24 +214,32 @@ export async function scanVersions(root: string): Promise<InstalledVersion[]> {
   })
   const versions = await Promise.all(
     folders
-      .filter((dir) => dir.isDirectory())
+      .filter((dir) => dir.isDirectory() && !dir.name.startsWith('.'))
       .map(async ({ name }) => {
         try {
           const version = await localVersion(root, name)
-          if (!version.mainClass) return null
+          if (!version.mainClass) throw new Error('版本描述文件缺少 mainClass')
           return {
             id: name,
-            ...(version.fangjingIsolated === true ? { isolated: true } : {}),
+            ...(await instanceInfo(root, name, version)),
             type: version.type ?? 'custom',
             releaseTime: version.releaseTime ?? '',
             javaMajor: version.javaVersion?.majorVersion ?? 8
           }
-        } catch {
-          return null
+        } catch (failure) {
+          const error = failure as NodeJS.ErrnoException
+          return {
+            id: name,
+            type: 'error',
+            javaMajor: 0,
+            releaseTime: '',
+            ...(await instanceInfo(root, name)),
+            error: error.code === 'ENOENT' ? '版本描述文件或继承的版本缺失。' : error.message
+          }
         }
       })
   )
-  return versions
-    .filter((v): v is InstalledVersion => v !== null)
-    .sort((a, b) => b.releaseTime.localeCompare(a.releaseTime) || a.id.localeCompare(b.id))
+  return versions.sort(
+    (a, b) => b.releaseTime.localeCompare(a.releaseTime) || a.id.localeCompare(b.id)
+  )
 }

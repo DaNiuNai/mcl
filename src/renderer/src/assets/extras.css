@@ -1,0 +1,71 @@
+.extras-panel {
+  background: #fff;
+  border: 1px solid #dce4ed;
+  border-radius: 9px;
+  padding: 18px;
+  display: grid;
+  gap: 12px;
+  font-size: 13px;
+  color: #344259;
+  margin: 0 0 14px;
+}
+.extras-panel h2 {
+  font-size: 16px;
+  color: #20324a;
+}
+.extras-panel h3 {
+  font-size: 13px;
+  margin: 4px 0;
+}
+.extras-panel button,
+.extras-row button {
+  border: 1px solid #d7e1ee;
+  border-radius: 6px;
+  background: #f8faff;
+  color: var(--accent, #416de2);
+  padding: 5px 10px;
+  justify-self: start;
+}
+.extras-panel input:not([type='checkbox']):not([type='range']),
+.extras-panel select,
+.extras-panel textarea {
+  border: 1px solid #cfd9e5;
+  border-radius: 5px;
+  padding: 6px 9px;
+  max-width: 100%;
+  min-width: 0;
+  background: white;
+}
+.extras-panel > label {
+  display: grid;
+  gap: 4px;
+}
+.extras-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 9px;
+}
+.extras-row input[type='checkbox'] {
+  vertical-align: middle;
+}
+.extras-panel p {
+  overflow-wrap: anywhere;
+  color: #60728a;
+}
+.extras-panel small {
+  font-size: 11px;
+}
+.extras-panel details pre {
+  max-height: 190px;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+.account-dialog {
+  max-height: 88vh;
+  overflow: auto;
+}
+.skin-preview {
+  image-rendering: pixelated;
+  max-height: 96px;
+}

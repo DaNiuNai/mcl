@@ -1,3 +1,4 @@
+import { fetchGameFile, threads, downloadChunks, adaptiveFallback } from './network'
 import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream, createWriteStream } from 'node:fs'
 import { copyFile, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
@@ -28,16 +29,9 @@ function secureUrl(value: string): URL {
   return url
 }
 
-export async function request(url: string, signal?: AbortSignal): Promise<Response> {
+export async function request(url: string, signal?: AbortSignal, retry = false): Promise<Response> {
   const timeout = AbortSignal.timeout(120000)
-  const res = await fetch(secureUrl(url), {
-    signal: signal ? AbortSignal.any([signal, timeout]) : timeout
-  })
-  if (!res.ok) {
-    await res.body?.cancel()
-    throw new Error('下载请求失败（HTTP ' + res.status + '）：' + new URL(url).hostname)
-  }
-  return res
+  return fetchGameFile(secureUrl(url), signal ? AbortSignal.any([signal, timeout]) : timeout, retry)
 }
 
 async function manifest(signal?: AbortSignal): Promise<ManifestEntry[]> {
@@ -77,20 +71,6 @@ export async function matches(path: string, expected: Download): Promise<boolean
   }
 }
 
-async function* responseChunks(body: ReadableStream<Uint8Array>): AsyncGenerator<Uint8Array> {
-  const reader = body.getReader()
-  try {
-    while (true) {
-      const chunk = await reader.read()
-      if (chunk.done) return
-      yield chunk.value
-    }
-  } finally {
-    await reader.cancel().catch(() => undefined)
-    reader.releaseLock()
-  }
-}
-
 interface Job {
   path: string
   download: Download
@@ -103,7 +83,7 @@ export async function obtain({ path, download }: Job, signal?: AbortSignal): Pro
   const temp = path + '.' + randomUUID() + '.part'
   for (let attempt = 0; ; attempt++) {
     try {
-      const res = await request(download.url, signal)
+      const res = await fetchGameFile(secureUrl(download.url), signal, attempt > 0)
       if (!res.body) throw new Error('下载响应为空')
       const digest = createHash('sha1')
       let size = 0
@@ -116,9 +96,14 @@ export async function obtain({ path, download }: Job, signal?: AbortSignal): Pro
           done(null, chunk)
         }
       })
-      await pipeline(responseChunks(res.body), verify, createWriteStream(temp, { flags: 'wx' }), {
-        signal
-      })
+      await pipeline(
+        downloadChunks(res.body, signal, attempt === 0 && adaptiveFallback(download.url)),
+        verify,
+        createWriteStream(temp, { flags: 'wx' }),
+        {
+          signal
+        }
+      )
       if (
         (!size && download.size !== 0) ||
         (download.size !== undefined && download.size !== size) ||
@@ -174,7 +159,7 @@ export async function batch<T>(
   }
   progress({ stage, completed: 0, total: items.length })
   const workers = await Promise.allSettled(
-    Array.from({ length: Math.min(10, items.length) }, worker)
+    Array.from({ length: Math.min(threads(), items.length) }, worker)
   )
   combined.throwIfAborted()
   for (const result of workers) if (result.status === 'rejected') throw result.reason

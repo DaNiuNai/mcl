@@ -2,6 +2,9 @@ import { useId, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { Settings, JavaInfo } from '../../../shared/launcher'
 import Icon from './Icon'
+import LaunchPreferences from './LaunchPreferences'
+import NetworkPreferences from './NetworkPreferences'
+import AppearancePreferences from './AppearancePreferences'
 import './Prefs.css'
 
 interface PreferencesProps {
@@ -181,7 +184,7 @@ export default function Preferences({
   onPickJava,
   onDetectJava
 }: PreferencesProps): React.JSX.Element {
-  const [tab, setTab] = useState<'launch' | 'appearance'>('launch')
+  const [tab, setTab] = useState<'launch' | 'advanced' | 'network' | 'appearance'>('launch')
   const [busy, setBusy] = useState('')
   const [outcome, setOutcome] = useState({ text: '', error: false })
   const [detected, setDetected] = useState<JavaInfo | null>()
@@ -234,6 +237,8 @@ export default function Preferences({
         {(
           [
             { id: 'launch', label: '启动设置' },
+            { id: 'advanced', label: '启动选项' },
+            { id: 'network', label: '下载与网络' },
             { id: 'appearance', label: '个性化' }
           ] as const
         ).map((item) => (
@@ -374,32 +379,39 @@ export default function Preferences({
               onSave={(value) => save({ memoryMb: value }, '已保存游戏内存设置。')}
             />
           </>
+        ) : tab === 'advanced' ? (
+          <LaunchPreferences key={settings.gameDir} root={settings.gameDir} />
+        ) : tab === 'network' ? (
+          <NetworkPreferences />
         ) : (
-          <PanelCard icon="palette" title="主题颜色">
-            <div className="prefs-row">
-              <div className="prefs-row-label">
-                <span>界面强调色</span>
-                <p>应用于导航、选中项和主要操作按钮。</p>
+          <>
+            <PanelCard icon="palette" title="主题颜色">
+              <div className="prefs-row">
+                <div className="prefs-row-label">
+                  <span>界面强调色</span>
+                  <p>应用于导航、选中项和主要操作按钮。</p>
+                </div>
+                <span className="prefs-color-name">{selectedTheme?.label ?? settings.accent}</span>
               </div>
-              <span className="prefs-color-name">{selectedTheme?.label ?? settings.accent}</span>
-            </div>
-            <div className="prefs-palette" aria-label="选择主题颜色">
-              {themes.map((theme) => (
-                <button
-                  key={theme.value}
-                  className="prefs-swatch"
-                  disabled={!!busy}
-                  aria-pressed={selectedTheme?.value === theme.value}
-                  onClick={() => save({ accent: theme.value }, '已应用' + theme.label + '主题。')}
-                >
-                  <span style={{ backgroundColor: theme.value }}>
-                    {selectedTheme?.value === theme.value && <PanelIcon name="check" size={16} />}
-                  </span>
-                  {theme.label}
-                </button>
-              ))}
-            </div>
-          </PanelCard>
+              <div className="prefs-palette" aria-label="选择主题颜色">
+                {themes.map((theme) => (
+                  <button
+                    key={theme.value}
+                    className="prefs-swatch"
+                    disabled={!!busy}
+                    aria-pressed={selectedTheme?.value === theme.value}
+                    onClick={() => save({ accent: theme.value }, '已应用' + theme.label + '主题。')}
+                  >
+                    <span style={{ backgroundColor: theme.value }}>
+                      {selectedTheme?.value === theme.value && <PanelIcon name="check" size={16} />}
+                    </span>
+                    {theme.label}
+                  </button>
+                ))}
+              </div>
+            </PanelCard>
+            <AppearancePreferences />
+          </>
         )}
         {outcome.text && (
           <p

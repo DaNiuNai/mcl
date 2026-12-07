@@ -35,3 +35,10 @@ export async function installQuilt(
   const profile = Buffer.from(await (await request(url, signal)).arrayBuffer())
   return installLoaderProfile(root, gameVersion, 'Quilt', profile, progress, signal)
 }
+
+export {
+  installForgeLoader,
+  installLiteLoader,
+  installOptiFineProfile,
+  resolveOptiFine
+} from './component-installers'

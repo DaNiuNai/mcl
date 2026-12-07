@@ -1,3 +1,7 @@
+import { desktopApi } from './desktop-api'
+import { instancesApi } from './instances-api'
+import { componentsApi } from './components-api'
+import { resourcesApi } from './resources-api'
 import { contextBridge, ipcRenderer } from 'electron'
 import type { IpcRendererEvent } from 'electron'
 import type { DevicePrompt, JavaInfo, LauncherState, Server, Settings } from '../shared/launcher'
@@ -13,7 +17,12 @@ function listen<T>(channel: string, listener: (value: T) => void): () => void {
   }
 }
 const api = {
+  ...desktopApi,
+  ...instancesApi,
+  ...componentsApi,
+  ...resourcesApi,
   platform: process.platform,
+  onNotice: (listener: (text: string) => void) => listen('launcher:notice', listener),
   onGameError: (listener: (message: string) => void) => listen('launcher:gameError', listener),
   getState: () => call<LauncherState>('state'),
   onState: (listener: (s: LauncherState) => void) => listen('launcher:state', listener),
@@ -24,7 +33,7 @@ const api = {
   installVersion: (id: string, loader?: 'fabric' | 'quilt') => call<void>('install', id, loader),
   installJava: (major: number) => call<void>('installJava', major),
   importPack: () => call<void>('importPack'),
-  cancelInstall: () => call<void>('cancel'),
+  cancelInstall: (id?: string) => call<void>('cancel', id),
   launch: (server?: string) => call<void>('launch', server),
   saveSettings: (patch: Partial<Settings>) => call<void>('settings', patch),
   pickDirectory: () => call<string | null>('pickDir'),
