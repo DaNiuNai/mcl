@@ -1,3 +1,5 @@
+export const minecraftAssetsUrl = 'https://github.com/InventivetalentDev/minecraft-assets/tree/26.3'
+
 export type NetworkConfig = {
   source: 'auto' | 'official' | 'mirror'
   threads: number

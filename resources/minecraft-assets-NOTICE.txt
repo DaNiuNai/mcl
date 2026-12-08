@@ -1,0 +1,8 @@
+Minecraft: Java Edition 26.3 界面素材
+
+游戏贴图、原版方块模型和声音来自 Mojang Studios 的 Minecraft: Java Edition。
+本启动器通过 InventivetalentDev/minecraft-assets 的以下提交取得所用文件。
+https://github.com/InventivetalentDev/minecraft-assets/tree/6f17e5b488d3f5d01eb87b0b3b37fbefa7329791/assets/minecraft
+
+src/renderer/src/assets/minecraft 保留上游 models、textures 和 sounds 的相对目录。
+camp.jpg 是 textures/gui/title/background/panorama_0.png 和 panorama_1.png 的宽幅投影视图。

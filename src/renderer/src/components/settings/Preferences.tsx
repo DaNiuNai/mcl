@@ -1,5 +1,5 @@
 import { ToggleGroup, ToggleGroupItem } from '@renderer/components/ui/toggle-group'
-import { Cpu, FolderOpen, Coffee, Palette, Info, Check } from 'lucide-react'
+import { Cpu, FolderOpen, Coffee, Palette, Info, Check, Moon, Sun } from 'lucide-react'
 import { Button } from '@renderer/components/ui/button'
 import { Switch } from '@renderer/components/ui/switch'
 import { Slider } from '@renderer/components/ui/slider'
@@ -7,7 +7,7 @@ import { Alert, AlertDescription } from '@renderer/components/ui/alert'
 import { Badge } from '@renderer/components/ui/badge'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@renderer/components/ui/tabs'
 import { useId, useState } from 'react'
-import type { Settings, JavaInfo } from '@shared/launcher'
+import { defaultAccent, type Settings, type JavaInfo } from '@shared/launcher'
 import { PanelCard } from '@renderer/components/common/Panel'
 import LaunchPreferences from './LaunchPreferences'
 import NetworkPreferences from './NetworkPreferences'
@@ -103,7 +103,11 @@ export default function Preferences({
   const [outcome, setOutcome] = useState({ text: '', error: false })
   const [detected, setDetected] = useState<JavaInfo | null>()
   const runtime = currentJava === undefined ? detected : currentJava
-  const themes = navigator.platform.startsWith('Win') ? blueThemes : [...blueThemes, ...otherThemes]
+  const themes = [
+    { value: defaultAccent, label: '草地绿' },
+    ...blueThemes,
+    ...(navigator.platform.startsWith('Win') ? [] : otherThemes)
+  ]
   const selectedTheme = themes.find(
     (theme) => theme.value.toLowerCase() === settings.accent.toLowerCase()
   )
@@ -293,8 +297,46 @@ export default function Preferences({
           <NetworkPreferences />
         ) : (
           <>
-            <PanelCard icon={Palette} title="主题颜色">
+            <PanelCard icon={Palette} title="界面主题">
               <div className="flex flex-wrap items-center justify-between gap-3">
+                <span id="display-mode-label">显示模式</span>
+                <ToggleGroup
+                  variant="outline"
+                  value={[settings.colorMode]}
+                  disabled={!!busy}
+                  aria-labelledby="display-mode-label"
+                  onValueChange={([colorMode]) => {
+                    if (colorMode === 'light' || colorMode === 'dark') {
+                      save({ colorMode }, '已保存显示模式。')
+                    }
+                  }}
+                >
+                  <ToggleGroupItem value="light">
+                    <Sun />
+                    浅色
+                  </ToggleGroupItem>
+                  <ToggleGroupItem value="dark">
+                    <Moon />
+                    深色
+                  </ToggleGroupItem>
+                </ToggleGroup>
+              </div>
+              <div className="flex items-center justify-between gap-3 border-t pt-4">
+                <span id="interface-sounds-label">界面交互音效</span>
+                <Switch
+                  aria-labelledby="interface-sounds-label"
+                  data-interface-sound="silent"
+                  checked={settings.interfaceSounds}
+                  disabled={!!busy}
+                  onCheckedChange={(interfaceSounds) =>
+                    save(
+                      { interfaceSounds },
+                      interfaceSounds ? '已开启界面音效。' : '已关闭界面音效。'
+                    )
+                  }
+                />
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
                 <div className="grid min-w-0 flex-1 gap-1">
                   <span>界面强调色</span>
                   <p className="text-sm leading-relaxed">应用于导航、选中项和主要操作按钮。</p>
@@ -316,7 +358,7 @@ export default function Preferences({
                 {themes.map((theme) => (
                   <ToggleGroupItem key={theme.value} value={theme.value}>
                     <span
-                      className="grid size-4 place-items-center rounded-full text-white"
+                      className="grid size-4 place-items-center border border-current/30"
                       style={{ backgroundColor: theme.value }}
                     >
                       {selectedTheme?.value === theme.value && <Check aria-hidden="true" />}

@@ -8,10 +8,12 @@ import {
 import { useCallback, useEffect, useState } from 'react'
 import type { LauncherState } from '@shared/launcher'
 import Home from './components/home/Home'
+import InventoryBlock from './components/common/InventoryBlock'
+import { useInterfaceSounds } from './hooks/use-interface-sounds'
 import { pages, type Page } from './navigation'
 import {
   ArrowRightLeft,
-  CheckCircle2,
+  Blocks,
   Minus,
   Pause,
   Play,
@@ -38,7 +40,7 @@ import {
   SidebarSeparator
 } from './components/ui/sidebar'
 import { toast } from './components/ui/toast'
-import logo from '../../../resources/icon.png'
+import logo from './assets/grass-block.png'
 import Account from './components/accounts/Account'
 import Downloads from './components/downloads/Downloads'
 import Preferences from './components/settings/Preferences'
@@ -59,6 +61,7 @@ function notify({ text, error }: { text: string; error: boolean }): void {
 
 function App(): React.JSX.Element {
   const [state, setState] = useState<LauncherState | null>(null)
+  useInterfaceSounds(state?.settings.interfaceSounds === true)
   const [requestedPage, setPage] = useState<Page>('home')
   const page = state?.appearance.hidden.includes(requestedPage) ? 'home' : requestedPage
   const [account, setAccount] = useState(false)
@@ -172,17 +175,15 @@ function App(): React.JSX.Element {
   useEffect(() => {
     if (!accent) return
     const theme = document.documentElement.style
-    theme.setProperty('--primary', accent)
-    theme.setProperty('--ring', accent)
+    theme.setProperty('--launcher-accent', accent)
     return () => {
-      theme.removeProperty('--primary')
-      theme.removeProperty('--ring')
+      theme.removeProperty('--launcher-accent')
     }
   }, [accent])
   if (!state)
     return (
       <main className="flex h-svh flex-col items-center justify-center gap-4 bg-background">
-        <img src={logo} alt="" className="size-12" />
+        <img src={logo} alt="" className="size-16 [image-rendering:pixelated]" />
         <h1 className="text-lg font-semibold">{failure ? '启动器加载失败' : '正在打开启动台…'}</h1>
         {failure ? (
           <p role="alert" className="text-destructive">
@@ -200,7 +201,7 @@ function App(): React.JSX.Element {
     { label: '启动器', items: ['tasks', 'settings', 'more'] }
   ]
   return (
-    <SidebarProvider className="h-svh min-h-0 overflow-hidden [--sidebar-accent:color-mix(in_oklab,var(--primary)_12%,var(--sidebar))] [--sidebar-accent-foreground:var(--primary)]">
+    <SidebarProvider className="h-svh min-h-0 overflow-hidden">
       {state.appearance.music && !mediaPaused && (
         <audio
           autoPlay
@@ -212,22 +213,22 @@ function App(): React.JSX.Element {
           src={'mcl-media://music/' + encodeURIComponent(state.appearance.music)}
         />
       )}
-      <Sidebar collapsible="none" className="w-48 shrink-0 border-r">
+      <Sidebar collapsible="none" className="w-44 shrink-0 border-r lg:w-52">
         <SidebarHeader
           className={
             window.api.platform === 'darwin'
-              ? 'px-4 pt-11 pb-4 [-webkit-app-region:drag]'
+              ? 'px-4 pt-11 pb-5 [-webkit-app-region:drag]'
               : 'px-4 py-5 [-webkit-app-region:drag]'
           }
         >
-          <div className="flex items-center gap-2.5">
-            <img src={logo} alt="" className="size-8 rounded-lg" />
-            <strong className="truncate text-sm" title={state.appearance.title}>
+          <div className="flex min-w-0 items-center gap-2">
+            <img src={logo} alt="" className="size-10 shrink-0 [image-rendering:pixelated]" />
+            <strong className="truncate text-lg font-extrabold" title={state.appearance.title}>
               {state.appearance.title}
             </strong>
           </div>
         </SidebarHeader>
-        <SidebarContent>
+        <SidebarContent className="px-1 pt-2">
           <nav aria-label="主导航">
             {groups.map(({ label, items }) => (
               <SidebarGroup key={label}>
@@ -236,7 +237,7 @@ function App(): React.JSX.Element {
                   {items
                     .filter((key) => !state.appearance.hidden.includes(key))
                     .map((key) => {
-                      const { icon: PageIcon, label } = pages[key]
+                      const { icon, label } = pages[key]
                       return (
                         <SidebarMenuItem key={key}>
                           <SidebarMenuButton
@@ -244,7 +245,16 @@ function App(): React.JSX.Element {
                             aria-current={page === key ? 'page' : undefined}
                             onClick={() => setPage(key)}
                           >
-                            <PageIcon />
+                            <span
+                              className="grid size-7 shrink-0 place-items-center"
+                              aria-hidden="true"
+                            >
+                              {icon ? (
+                                <img className="item-sprite" src={icon} alt="" />
+                              ) : (
+                                <InventoryBlock block="crafting_table" />
+                              )}
+                            </span>
                             <span>{label}</span>
                             {key === 'tasks' && busy && <Spinner className="ml-auto" />}
                           </SidebarMenuButton>
@@ -262,6 +272,7 @@ function App(): React.JSX.Element {
             <SidebarMenuItem>
               <SidebarMenuButton
                 size="lg"
+                data-interface-sound="open"
                 onClick={() => setAccount(true)}
                 aria-label={'玩家账户 · ' + accountName}
               >
@@ -288,10 +299,11 @@ function App(): React.JSX.Element {
         </SidebarFooter>
       </Sidebar>
       <SidebarInset className="min-w-0">
-        <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-b px-6 [-webkit-app-region:drag]">
+        <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-b bg-sidebar px-5 lg:px-7 [-webkit-app-region:drag]">
           <Breadcrumb aria-label="当前位置">
             <BreadcrumbList>
               <BreadcrumbItem>
+                <Blocks aria-hidden="true" className="size-3.5" />
                 {['home', 'versions', 'downloads', 'multiplayer'].includes(page)
                   ? '工作台'
                   : '启动器'}
@@ -315,7 +327,7 @@ function App(): React.JSX.Element {
               disabled={state.appearance.hidden.includes('tasks')}
               onClick={() => setPage('tasks')}
             >
-              {busy ? <Spinner /> : <CheckCircle2 />}
+              {busy ? <Spinner /> : <span aria-hidden="true" className="status-light" />}
               {busy ? '任务进行中' : '启动器就绪'}
             </Button>
             {window.api.platform !== 'darwin' && (
@@ -348,10 +360,10 @@ function App(): React.JSX.Element {
             )}
           </div>
         </header>
-        <div className="min-h-0 flex-1 overflow-y-auto bg-muted/30" key={page}>
-          <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 p-5 lg:p-8">
+        <div className="workbench min-h-0 flex-1 overflow-y-auto" key={page}>
+          <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 p-5 lg:p-7">
             <div className="flex items-center justify-between gap-3">
-              <h1 className="text-2xl font-semibold tracking-tight">{pages[page].label}</h1>
+              <h1 className="text-2xl font-extrabold tracking-tight">{pages[page].label}</h1>
               {page === 'home' && (
                 <Button
                   variant="outline"

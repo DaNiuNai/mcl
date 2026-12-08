@@ -1,3 +1,5 @@
+import forestIsland from '@renderer/assets/forest-island.png'
+import grassBlock from '@renderer/assets/grass-block.png'
 import {
   ItemGroup,
   Item,
@@ -7,7 +9,7 @@ import {
   ItemDescription,
   ItemActions
 } from '@renderer/components/ui/item'
-import { Box, FolderOpen, Check, RefreshCw, Search } from 'lucide-react'
+import { FolderOpen, Check, RefreshCw, Search } from 'lucide-react'
 import { Button } from '@renderer/components/ui/button'
 import { Field, FieldLabel } from '@renderer/components/ui/field'
 import { NativeSelect, NativeSelectOption } from '@renderer/components/ui/native-select'
@@ -238,7 +240,7 @@ export default function Instances({
                               className="size-10 rounded-md object-cover [image-rendering:pixelated]"
                             />
                           ) : (
-                            <Box size={22} aria-hidden="true" />
+                            <img className="item-sprite" src={grassBlock} alt="" />
                           )}
                         </ItemMedia>
                         <ItemContent className="min-w-0 break-words">
@@ -304,7 +306,7 @@ export default function Instances({
                 <Empty className="border border-dashed bg-card">
                   <EmptyHeader>
                     <EmptyMedia variant="icon">
-                      <FolderOpen size={26} aria-hidden="true" />
+                      <img src={forestIsland} className="empty-art" alt="" />
                     </EmptyMedia>
                     <EmptyTitle>还没有本地实例</EmptyTitle>
                     <EmptyDescription>

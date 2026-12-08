@@ -1,10 +1,15 @@
 import type { InstanceMetadata } from './instances'
 import type { Appearance, NetworkConfig, ThirdIdentity } from './desktop'
+
+export const defaultAccent = '#91c54c'
+
 export interface Settings {
   gameDir: string
   javaPath: string
   memoryMb: number
   accent: string
+  colorMode: 'dark' | 'light'
+  interfaceSounds: boolean
   isolated: boolean
 }
 export interface Server {

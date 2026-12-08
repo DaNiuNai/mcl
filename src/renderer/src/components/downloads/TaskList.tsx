@@ -1,4 +1,5 @@
-import { ChevronDown, Download, Check, ListChecks, ArrowRight } from 'lucide-react'
+import supplyChest from '@renderer/assets/supply-chest.png'
+import { ChevronDown, Download, Check, ArrowRight } from 'lucide-react'
 import { Button } from '@renderer/components/ui/button'
 import { Progress } from '@renderer/components/ui/progress'
 import { Card, CardContent } from '@renderer/components/ui/card'
@@ -49,7 +50,7 @@ export default function TaskList({
         <Empty className="border border-dashed bg-card">
           <EmptyHeader>
             <EmptyMedia variant="icon">
-              <ListChecks size={28} aria-hidden="true" />
+              <img src={supplyChest} className="empty-art" alt="" />
             </EmptyMedia>
             <EmptyTitle>暂无安装任务</EmptyTitle>
             <EmptyDescription>游戏与运行时的安装进度会显示在这里。</EmptyDescription>

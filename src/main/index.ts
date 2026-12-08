@@ -1,4 +1,13 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, protocol, shell } from 'electron'
+import {
+  app,
+  BrowserWindow,
+  clipboard,
+  dialog,
+  ipcMain,
+  nativeTheme,
+  protocol,
+  shell
+} from 'electron'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { copyFile, mkdir, readdir, rename } from 'node:fs/promises'
 import { constants } from 'node:fs'
@@ -57,6 +66,7 @@ import {
 } from './desktop/diagnostics'
 import {
   appearanceDefaults,
+  minecraftAssetsUrl,
   networkDefaults,
   type Appearance,
   type NetworkConfig,
@@ -65,6 +75,7 @@ import {
 import { ZipArchive } from './archives/zip-reader'
 import icon from '../../resources/icon.png?asset'
 import { discoverLan, serverAddress } from './game/multiplayer'
+import { defaultAccent } from '../shared/launcher'
 import type {
   InstallTask,
   LauncherState,
@@ -83,11 +94,14 @@ protocol.registerSchemesAsPrivileged([
 if (is.dev && process.env.MCL_USER_DATA) app.setPath('userData', resolve(process.env.MCL_USER_DATA))
 const dataDir = app.getPath('userData')
 const configFile = join(dataDir, 'launcher.json')
+const windowBackground = { dark: '#202020', light: '#b4b4b4' }
 const defaultSettings: Settings = {
   gameDir: join(dataDir, 'minecraft'),
   javaPath: '',
   memoryMb: 2048,
-  accent: '#416de2',
+  accent: defaultAccent,
+  colorMode: 'dark',
+  interfaceSounds: true,
   isolated: false
 }
 const state: LauncherState = {
@@ -186,7 +200,12 @@ async function initialize(): Promise<void> {
       throw new Error('启动器配置损坏：' + configFile)
     }
     Object.assign(state, {
-      settings: { ...defaultSettings, ...saved.settings },
+      settings: {
+        ...defaultSettings,
+        ...saved.settings,
+        colorMode: saved.settings?.colorMode === 'light' ? 'light' : 'dark',
+        interfaceSounds: saved.settings?.interfaceSounds !== false
+      },
       appearance: { ...appearanceDefaults, ...saved.appearance },
       network: { ...networkDefaults, ...saved.network },
       username: saved.username || 'Player',
@@ -229,6 +248,7 @@ async function openExternal(value: string): Promise<void> {
       purchaseUrl,
       sponsorUrl,
       'https://github.com/Meloong-Git/PCL',
+      minecraftAssetsUrl,
       ...microsoftVerificationUrls,
       'https://files.minecraftforge.net',
       'https://neoforged.net'
@@ -271,7 +291,12 @@ async function settings(patch: Partial<Settings>): Promise<void> {
     next.memoryMb = patch.memoryMb
   }
   if (patch.accent && /^#[0-9a-f]{6}$/i.test(patch.accent)) next.accent = patch.accent
+  if (patch.colorMode !== undefined) {
+    if (patch.colorMode !== 'dark' && patch.colorMode !== 'light') throw Error('无效的显示模式。')
+    next.colorMode = patch.colorMode
+  }
   if (typeof patch.isolated === 'boolean') next.isolated = patch.isolated
+  if (typeof patch.interfaceSounds === 'boolean') next.interfaceSounds = patch.interfaceSounds
   if (next.gameDir !== previous.gameDir) {
     const versions = await scanVersions(next.gameDir)
     if (queue.busy || launching || state.settings !== previous)
@@ -282,6 +307,10 @@ async function settings(patch: Partial<Settings>): Promise<void> {
   if (next.gameDir !== previous.gameDir) rememberRoot(previous.gameDir, next.gameDir)
   state.settings = next
   persist()
+  if (next.colorMode !== previous.colorMode) {
+    nativeTheme.themeSource = next.colorMode
+    win?.setBackgroundColor(windowBackground[next.colorMode])
+  }
   broadcast()
   if (next.javaPath !== previous.javaPath || next.gameDir !== previous.gameDir) await checkJava()
 }
@@ -912,6 +941,7 @@ async function dropFiles(paths: string[]): Promise<string> {
   throw Error('支持 JAR 模组、ZIP/MRPACK 整合包、主页和错误报告。')
 }
 function createWindow(): void {
+  nativeTheme.themeSource = state.settings.colorMode
   win = new BrowserWindow({
     width: 1160,
     height: 780,
@@ -921,7 +951,7 @@ function createWindow(): void {
     title: state.appearance.title,
     icon,
     frame: process.platform === 'darwin',
-    backgroundColor: '#f4f6fa',
+    backgroundColor: windowBackground[state.settings.colorMode],
     autoHideMenuBar: true,
     ...(process.platform === 'darwin'
       ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 19, y: 17 } }

@@ -13,3 +13,6 @@ src/renderer/src/hooks/use-highlighted-code.ts
 src/renderer/src/hooks/use-mobile.ts
 src/renderer/src/lib/highlighter.tsx
 src/renderer/src/lib/utils.ts
+
+# Preserve upstream Minecraft model JSON.
+src/renderer/src/assets/minecraft/models/

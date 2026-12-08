@@ -5,12 +5,7 @@ import {
   AccordionContent
 } from '@renderer/components/ui/accordion'
 import {
-  ImageIcon,
-  Box,
-  Puzzle,
-  Sun,
   Layers,
-  Code,
   ChevronDown,
   Download,
   ChevronRight,
@@ -37,6 +32,12 @@ import { ToggleGroup, ToggleGroupItem } from '@renderer/components/ui/toggle-gro
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@renderer/components/ui/tabs'
 import { useEffect, useEffectEvent, useState } from 'react'
 import type { ReactNode } from 'react'
+import grassBlock from '@renderer/assets/grass-block.png'
+import pickaxe from '@renderer/assets/minecraft/textures/item/diamond_pickaxe.png'
+import bundle from '@renderer/assets/minecraft/textures/item/bundle.png'
+import painting from '@renderer/assets/minecraft/textures/item/painting.png'
+import shard from '@renderer/assets/minecraft/textures/item/amethyst_shard.png'
+import book from '@renderer/assets/minecraft/textures/item/knowledge_book.png'
 import type { CatalogSearch, ResourceKind, ResourceProject, ResourceVersion } from '@shared/catalog'
 import ComponentInstaller from './ComponentInstaller'
 
@@ -71,16 +72,15 @@ const types: Record<string, string> = {
   old_beta: '远古 Beta'
 }
 const resourceIcons = {
-  game: Box,
-  mod: Puzzle,
-  modpack: Layers,
-  resourcepack: ImageIcon,
-  shader: Sun,
-  datapack: Code
+  game: grassBlock,
+  mod: pickaxe,
+  modpack: bundle,
+  resourcepack: painting,
+  shader: shard,
+  datapack: book
 }
 function ResourceTypeIcon({ kind }: { kind: DownloadSection }): React.JSX.Element {
-  const Icon = resourceIcons[kind]
-  return <Icon aria-hidden="true" />
+  return <img className="item-sprite" src={resourceIcons[kind]} alt="" />
 }
 function message(error: unknown): string {
   const raw = error instanceof Error ? error.message : String(error)
@@ -168,7 +168,7 @@ function InstallPanel({
       <Card>
         <CardContent className="flex items-center gap-4">
           <span className="grid size-12 shrink-0 place-items-center rounded-lg bg-muted">
-            <Box size={28} aria-hidden="true" />
+            <ResourceTypeIcon kind="game" />
           </span>
           <div>
             <h2 className="text-base font-semibold">Minecraft {entry.id}</h2>
@@ -275,7 +275,7 @@ function Games({ installedIds, onInstall, busy, loadVersions }: DownloadsProps):
                 aria-hidden="true"
                 className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted"
               >
-                <Box size={37} aria-hidden="true" />
+                <ResourceTypeIcon kind="game" />
               </span>
               <span className="grid min-w-0 flex-1 gap-1 break-words">
                 <small className="text-xs text-muted-foreground">
@@ -351,7 +351,7 @@ function Games({ installedIds, onInstall, busy, loadVersions }: DownloadsProps):
                     className="h-auto w-full min-w-0 justify-start gap-3 whitespace-normal py-3 text-left"
                   >
                     <span className="grid size-10 shrink-0 place-items-center rounded-md bg-muted">
-                      <Box size={20} aria-hidden="true" />
+                      <ResourceTypeIcon kind="game" />
                     </span>
                     <span className="grid min-w-0 flex-1 gap-1 break-words">
                       <strong>{v.id}</strong>

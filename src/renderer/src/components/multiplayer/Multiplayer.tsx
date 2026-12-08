@@ -6,7 +6,9 @@ import {
   ItemTitle,
   ItemActions
 } from '@renderer/components/ui/item'
-import { Check, Search, Network } from 'lucide-react'
+import { Check, Search } from 'lucide-react'
+import waystone from '@renderer/assets/waystone.png'
+import pearl from '@renderer/assets/minecraft/textures/item/ender_pearl.png'
 import { Button } from '@renderer/components/ui/button'
 import { Field, FieldLabel, FieldGroup } from '@renderer/components/ui/field'
 import { NativeSelect, NativeSelectOption } from '@renderer/components/ui/native-select'
@@ -43,7 +45,7 @@ function ServerList({
       {servers.map((server) => (
         <Item role="listitem" key={server.address} className="py-3">
           <ItemMedia className="size-10 rounded-md bg-muted">
-            <Network size={22} aria-hidden="true" />
+            <img src={local ? pearl : waystone} className="item-sprite" alt="" />
           </ItemMedia>
           <ItemContent className="min-w-0 break-words">
             <ItemTitle>{server.name}</ItemTitle>

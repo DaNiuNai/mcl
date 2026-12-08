@@ -6,6 +6,13 @@ import { Toaster } from '@renderer/components/ui/toast'
 import { TooltipProvider } from '@renderer/components/ui/tooltip'
 import App from './App'
 
+const darkMode = window.matchMedia('(prefers-color-scheme: dark)')
+function syncTheme(): void {
+  document.documentElement.classList.toggle('dark', darkMode.matches)
+}
+syncTheme()
+darkMode.addEventListener('change', syncTheme)
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <TooltipProvider>

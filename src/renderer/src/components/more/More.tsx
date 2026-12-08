@@ -1,3 +1,4 @@
+import { minecraftAssetsUrl } from '@shared/desktop'
 import { CodeBlockContent, CodeBlock } from '@renderer/components/ui/code-block'
 import {
   Accordion,
@@ -463,6 +464,17 @@ export default function More({
                 >
                   赞助原作者
                   <ExternalLink size={14} aria-hidden="true" />
+                </Button>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+                <div className="grid min-w-0 flex-1 gap-1">
+                  <strong>Minecraft: Java Edition 26.3</strong>
+                  <p className="text-sm text-muted-foreground">
+                    方块模型、界面贴图与音效来自 Mojang Studios，由 minecraft-assets 项目整理。
+                  </p>
+                </div>
+                <Button disabled={busy} variant="outline" onClick={() => open(minecraftAssetsUrl)}>
+                  素材来源 <ExternalLink data-icon="inline-end" />
                 </Button>
               </div>
             </PanelCard>
