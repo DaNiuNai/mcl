@@ -5,30 +5,39 @@ import { constants } from 'node:fs'
 import { basename, extname, isAbsolute, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { electronApp, is, optimizer } from '@electron-toolkit/utils'
-import { cancelAuth, cancelSignIn, gameAccount, logout, restoreAccount, signIn } from './auth'
 import {
-  detectJava,
-  installFabric,
-  installVersion,
-  launchGame,
-  listCatalog,
-  scanVersions
-} from './game'
-import { getGameLog, getLogDirectory } from './game-logs'
-import { installQuilt } from './loaders'
-import { installModpack, packOptions } from './modpack'
-import { installJava, type InstallProgress } from './game'
-import { customDownload, cleanAssets } from './toolbox'
-import { updateApp, startupUpdates } from './update-app'
-import { registerComponents } from './components'
-import { registerResources } from './resources'
-import { registerInstances, parseLaunchRequest, initializeInstances } from './instances'
-import { effectiveLaunch, rememberRoot } from './instances-config'
-import { microsoftAccounts, selectMsAccount } from './auth'
-import { restoreThird, forgetThird, loginThird, thirdForLaunch } from './third-account'
-import { skinStatus, changeOffline, changeOnline, applyOfflineSkin, skinAvatar } from './skins'
-import { TaskQueue } from './task-queue'
-import { setNetwork } from './network'
+  cancelAuth,
+  cancelSignIn,
+  gameAccount,
+  logout,
+  microsoftAccounts,
+  restoreAccount,
+  selectMsAccount,
+  signIn
+} from './accounts/microsoft'
+import { detectJava, launchGame } from './game/launch'
+import { installFabric, installVersion, listCatalog, type InstallProgress } from './game/install'
+import { installJava } from './game/java-runtime'
+import { scanVersions } from './game/metadata'
+import { getGameLog, getLogDirectory } from './game/logs'
+import { installQuilt } from './components/loaders'
+import { installModpack, packOptions } from './modpacks/install'
+import { customDownload, cleanAssets } from './desktop/toolbox'
+import { updateApp, startupUpdates } from './desktop/updater'
+import { registerComponents } from './components/manager'
+import { registerResources } from './resources/ipc'
+import { registerInstances, parseLaunchRequest } from './instances/manager'
+import { effectiveLaunch, initializeInstances, rememberRoot } from './instances/config'
+import { restoreThird, forgetThird, loginThird, thirdForLaunch } from './accounts/third-party'
+import {
+  skinStatus,
+  changeOffline,
+  changeOnline,
+  applyOfflineSkin,
+  skinAvatar
+} from './accounts/skins'
+import { TaskQueue } from './downloads/task-queue'
+import { setNetwork } from './downloads/network'
 import {
   extraHelp,
   openHelpFolder,
@@ -38,8 +47,14 @@ import {
   loadHomepage,
   checkPageUrl,
   importContent
-} from './desktop-content'
-import { collectCrash, rememberCrash, lastCrash, importReport, exportReport } from './diagnostics'
+} from './desktop/content'
+import {
+  collectCrash,
+  rememberCrash,
+  lastCrash,
+  importReport,
+  exportReport
+} from './desktop/diagnostics'
 import {
   appearanceDefaults,
   networkDefaults,
@@ -47,9 +62,9 @@ import {
   type NetworkConfig,
   type Report
 } from '../shared/desktop'
-import { ZipArchive } from './pack-archive'
+import { ZipArchive } from './archives/zip-reader'
 import icon from '../../resources/icon.png?asset'
-import { discoverLan, serverAddress } from './multiplayer'
+import { discoverLan, serverAddress } from './game/multiplayer'
 import type {
   InstallTask,
   LauncherState,

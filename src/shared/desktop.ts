@@ -39,6 +39,7 @@ export interface Report {
   files: { name: string; text: string }[]
   findings: { title: string; detail: string; evidence: string }[]
 }
+export type SkinModel = 'auto' | 'classic' | 'slim'
 export interface SkinProfile {
   skins: { id: string; url: string; state: string; variant: string }[]
   capes: { id: string; alias: string; url: string; state: string }[]

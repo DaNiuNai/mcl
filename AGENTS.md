@@ -2,9 +2,9 @@
 
 ## 项目结构
 
-- `src/main/index.ts` 管理 Electron 窗口、应用生命周期和 IPC 处理器。
-- `src/preload/index.ts` 向渲染进程暴露 API。修改接口时，同步更新 `src/preload/index.d.ts` 中的 `Window` 类型。
-- `src/renderer/src/` 存放 React 界面。组件放在 `components/`，样式和图片放在 `assets/`。可用 `@renderer/` 从该目录导入模块。
+- `src/main/index.ts` 管理 Electron 窗口、应用生命周期和 IPC 注册。主进程模块按功能放在 `src/main/` 的子目录中，如 `game/`、`instances/` 和 `modpacks/`。
+- `src/preload/api/` 按功能定义窗口接口，由 `src/preload/index.ts` 汇总并暴露给渲染进程。`src/preload/index.d.ts` 根据该入口的类型声明 `window.api`。`src/shared/` 存放跨进程共用的类型和默认值。
+- `src/renderer/src/` 存放 React 界面。页面和组件放在 `components/` 下对应的功能目录，通用组件放在 `components/common/`，样式放在 `assets/styles/`，图片放在 `assets/`。渲染进程可用 `@renderer/` 导入界面模块，用 `@shared/` 导入跨进程定义。
 - `resources/` 存放运行时资源，`build/` 存放打包图标和 macOS 权限配置。`out/` 和 `dist/` 是生成目录。
 
 ## 本地开发与构建

@@ -57,6 +57,6 @@ Modrinth 与 CurseForge 提供来源、类型、版本、加载器和标签筛�
 
 ## 项目结构
 
-- `src/main/` 实现游戏安装与启动、Java 管理、账户、日志、资源服务和 Electron IPC。
-- `src/preload/` 提供受限的类型化窗口接口，`src/shared/` 定义共享数据结构。
-- `src/renderer/src/` 实现 React 页面、界面样式和原创美术资源。
+- `src/main/index.ts` 是 Electron 主进程入口。`game/` 管理游戏安装、Java 和启动，`accounts/`、`instances/`、`components/`、`resources/` 和 `modpacks/` 分别管理账户、实例、游戏组件、在线资源和整合包。`downloads/` 负责网络传输和任务队列，`archives/` 负责 ZIP 读写，`desktop/` 提供诊断、更新等桌面功能。
+- `src/preload/api/` 按功能组织渲染进程可调用的接口，`src/preload/index.ts` 将它们暴露为 `window.api`。`src/shared/` 存放跨进程使用的数据类型和默认值。
+- `src/renderer/src/App.tsx` 组合各页面，`navigation.ts` 定义页面标识。页面和专用组件按功能放在 `components/` 的子目录中，复用组件放在 `components/common/`。样式位于 `assets/styles/`，图片位于 `assets/`。
