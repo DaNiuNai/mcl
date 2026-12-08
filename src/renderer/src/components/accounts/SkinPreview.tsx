@@ -1,3 +1,4 @@
+import { Button } from '@renderer/components/ui/button'
 import { useEffect, useRef, useState } from 'react'
 
 export default function SkinPreview({
@@ -65,23 +66,17 @@ export default function SkinPreview({
     }
   }, [png, slim, back])
   return (
-    <div className="extras-row">
+    <div className="flex flex-wrap items-center gap-2">
       <canvas
         ref={canvas}
         width={24}
         height={36}
         aria-label={back ? '角色背面预览' : '角色正面预览'}
-        style={{
-          width: 72,
-          height: 108,
-          imageRendering: 'pixelated',
-          background: '#edf2f7',
-          borderRadius: 4
-        }}
+        className="h-27 w-18 rounded bg-muted [image-rendering:pixelated]"
       />
-      <button type="button" onClick={() => setBack(!back)}>
+      <Button type="button" onClick={() => setBack(!back)} variant="outline">
         {back ? '查看正面' : '查看背面'}
-      </button>
+      </Button>
     </div>
   )
 }

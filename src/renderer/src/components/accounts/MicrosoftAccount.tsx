@@ -1,3 +1,15 @@
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger
+} from '@renderer/components/ui/collapsible'
+import { Button } from '@renderer/components/ui/button'
+import { Field, FieldLabel, FieldGroup } from '@renderer/components/ui/field'
+import { NativeSelect, NativeSelectOption } from '@renderer/components/ui/native-select'
+import { Input } from '@renderer/components/ui/input'
+import { Spinner } from '@renderer/components/ui/spinner'
+import { Card, CardHeader, CardTitle, CardContent } from '@renderer/components/ui/card'
+import { Alert, AlertDescription } from '@renderer/components/ui/alert'
 import { useEffect, useRef, useState } from 'react'
 import type { LauncherState, MicrosoftLoginProgress } from '@shared/launcher'
 
@@ -85,132 +97,164 @@ export default function MicrosoftAccount({
 
   if (progress) {
     return (
-      <section className="extras-panel ms-login">
-        <h3 role="status">{stages[progress.stage]}</h3>
-        {progress.stage === 'browser' ? (
-          <div className="device-prompt">
-            <p>在微软验证页输入设备代码，登录拥有 Minecraft 的账户。</p>
-            <strong>{progress.code}</strong>
-            <small>
-              {progress.copied ? '代码已自动复制' : '可手动复制代码'} · 有效至{' '}
-              {new Date(progress.expiresAt).toLocaleTimeString('zh-CN', {
-                hour: '2-digit',
-                minute: '2-digit'
-              })}
-            </small>
-            <p>
-              也可以在其他设备打开 <span className="verification-url">{progress.url}</span>{' '}
-              完成授权。
-            </p>
-            <div className="extras-row">
-              <button onClick={() => openVerification(progress.url)}>重新打开验证页</button>
-              <button
-                onClick={() =>
-                  void navigator.clipboard.writeText(progress.code).then(
-                    () => setFeedback('设备代码已复制。'),
-                    () => setFeedback('复制失败，请选中上方代码手动复制。')
-                  )
-                }
-              >
-                复制代码
-              </button>
+      <Card>
+        <CardHeader>
+          <CardTitle>
+            <h3 role="status">{stages[progress.stage]}</h3>
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="flex min-w-0 flex-col gap-4">
+          {progress.stage === 'browser' ? (
+            <div className="grid gap-3 rounded-lg bg-muted p-4 [&>strong]:font-mono [&>strong]:text-2xl [&>strong]:tracking-wider">
+              <p className="text-sm leading-relaxed">
+                在微软验证页输入设备代码，登录拥有 Minecraft 的账户。
+              </p>
+              <strong>{progress.code}</strong>
+              <small className="text-xs text-muted-foreground">
+                {progress.copied ? '代码已自动复制' : '可手动复制代码'} · 有效至{' '}
+                {new Date(progress.expiresAt).toLocaleTimeString('zh-CN', {
+                  hour: '2-digit',
+                  minute: '2-digit'
+                })}
+              </small>
+              <p className="text-sm leading-relaxed">
+                也可以在其他设备打开 <span className="break-all font-mono">{progress.url}</span>{' '}
+                完成授权。
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button onClick={() => openVerification(progress.url)} variant="outline">
+                  重新打开验证页
+                </Button>
+                <Button
+                  onClick={() =>
+                    void navigator.clipboard.writeText(progress.code).then(
+                      () => setFeedback('设备代码已复制。'),
+                      () => setFeedback('复制失败，请选中上方代码手动复制。')
+                    )
+                  }
+                  variant="outline"
+                >
+                  复制代码
+                </Button>
+              </div>
             </div>
-          </div>
-        ) : (
-          <progress aria-label={stages[progress.stage]} />
-        )}
-        {feedback && <p role="status">{feedback}</p>}
-        <button
-          onClick={() =>
-            void window.api.cancelLogin().catch(() => setFeedback('取消失败，请重试。'))
-          }
-        >
-          取消登录
-        </button>
-      </section>
+          ) : (
+            <Spinner aria-label={stages[progress.stage]} role="status" />
+          )}
+          {feedback && (
+            <Alert role="status">
+              <AlertDescription>{feedback}</AlertDescription>
+            </Alert>
+          )}
+          <Button
+            onClick={() =>
+              void window.api.cancelLogin().catch(() => setFeedback('取消失败，请重试。'))
+            }
+            variant="outline"
+          >
+            取消登录
+          </Button>
+        </CardContent>
+      </Card>
     )
   }
 
   return (
-    <form
-      className="extras-panel ms-login"
-      onSubmit={(event) => {
-        event.preventDefault()
-        if (busy) return
-        void run(signIn)
-      }}
-    >
-      <label>
-        微软账户
-        <select
-          disabled={busy || accounts === null}
-          value={accountId}
-          onChange={(e) => {
-            setSelected(e.target.value)
-            setFeedback('')
+    <Card>
+      <CardContent>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (busy) return
+            void run(signIn)
           }}
         >
-          <option value="">添加新账户</option>
-          {accounts?.map((a) => (
-            <option key={a.uuid} value={a.uuid}>
-              {a.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      {!accountId && (
-        <>
-          <button
-            className="ms-config-toggle"
-            type="button"
-            disabled={busy}
-            aria-expanded={configure}
-            onClick={() => setConfigure(!configure)}
-          >
-            登录应用设置
-          </button>
-          {configure && (
-            <label>
-              微软应用客户端 ID
-              <input
-                value={client}
-                disabled={busy}
-                placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-                onChange={(e) => setClient(e.target.value)}
-              />
-              {!state.clientId && (
-                <small>此版本尚未配置登录应用。请输入已获准访问 Minecraft 服务的应用 ID。</small>
+          <FieldGroup>
+            <Field>
+              <FieldLabel htmlFor="microsoft-account-account-id">微软账户</FieldLabel>
+              <NativeSelect
+                disabled={busy || accounts === null}
+                value={accountId}
+                onChange={(e) => {
+                  setSelected(e.target.value)
+                  setFeedback('')
+                }}
+                id="microsoft-account-account-id"
+                className="max-w-full"
+              >
+                <NativeSelectOption value="">添加新账户</NativeSelectOption>
+                {accounts?.map((a) => (
+                  <NativeSelectOption key={a.uuid} value={a.uuid}>
+                    {a.name}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            </Field>
+            {!accountId && (
+              <>
+                <Collapsible open={configure} onOpenChange={setConfigure}>
+                  <CollapsibleTrigger disabled={busy} render={<Button variant="ghost" />}>
+                    登录应用设置
+                  </CollapsibleTrigger>
+                  <CollapsibleContent className="pt-3">
+                    <Field>
+                      <FieldLabel htmlFor="microsoft-account-client">微软应用客户端 ID</FieldLabel>
+                      <Input
+                        value={client}
+                        disabled={busy}
+                        placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+                        onChange={(e) => setClient(e.target.value)}
+                        id="microsoft-account-client"
+                      />
+                      {!state.clientId && (
+                        <small className="text-xs text-muted-foreground">
+                          此版本尚未配置登录应用。请输入已获准访问 Minecraft 服务的应用 ID。
+                        </small>
+                      )}
+                    </Field>
+                  </CollapsibleContent>
+                </Collapsible>
+              </>
+            )}
+            <div className="flex flex-wrap items-center gap-2">
+              <Button disabled={busy || (!accountId && !client.trim())} type="submit">
+                {busy ? '正在处理…' : '登录'}
+              </Button>
+              {accountId && (
+                <Button
+                  type="button"
+                  disabled={busy}
+                  onClick={() =>
+                    void run(async () => {
+                      await window.api.removeMs(accountId)
+                      setSelected(null)
+                      setAccounts(await window.api.msAccounts())
+                    })
+                  }
+                  variant="outline"
+                >
+                  移除所选账户
+                </Button>
               )}
-            </label>
-          )}
-        </>
-      )}
-      <div className="extras-row">
-        <button className="ms-submit" disabled={busy || (!accountId && !client.trim())}>
-          {busy ? '正在处理…' : '登录'}
-        </button>
-        {accountId && (
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() =>
-              void run(async () => {
-                await window.api.removeMs(accountId)
-                setSelected(null)
-                setAccounts(await window.api.msAccounts())
-              })
-            }
-          >
-            移除所选账户
-          </button>
-        )}
-        {state.savedMicrosoft && accounts?.length === 0 && (
-          <button type="button" disabled={busy} onClick={() => void run(() => window.api.logout())}>
-            清除失效的账户凭据
-          </button>
-        )}
-      </div>
-      {feedback && <p role="status">{feedback}</p>}
-    </form>
+              {state.savedMicrosoft && accounts?.length === 0 && (
+                <Button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void run(() => window.api.logout())}
+                  variant="outline"
+                >
+                  清除失效的账户凭据
+                </Button>
+              )}
+            </div>
+            {feedback && (
+              <Alert role="status">
+                <AlertDescription>{feedback}</AlertDescription>
+              </Alert>
+            )}
+          </FieldGroup>
+        </form>
+      </CardContent>
+    </Card>
   )
 }

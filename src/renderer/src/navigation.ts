@@ -1,13 +1,14 @@
+import { Download, House, Layers, ListChecks, Network, PanelsTopLeft, Settings } from 'lucide-react'
 import type { LauncherState } from '@shared/launcher'
 
 export const pages = {
-  home: { label: '启动台', icon: 'home' },
-  versions: { label: '版本管理', icon: 'stack' },
-  downloads: { label: '下载中心', icon: 'download' },
-  multiplayer: { label: '多人联机', icon: 'network' },
-  tasks: { label: '任务中心', icon: 'tasks' },
-  settings: { label: '设置', icon: 'settings' },
-  more: { label: '更多', icon: 'more' }
+  home: { label: '启动台', icon: House },
+  versions: { label: '版本管理', icon: Layers },
+  downloads: { label: '下载中心', icon: Download },
+  multiplayer: { label: '多人联机', icon: Network },
+  tasks: { label: '任务中心', icon: ListChecks },
+  settings: { label: '设置', icon: Settings },
+  more: { label: '更多', icon: PanelsTopLeft }
 }
 
 export type Page = keyof typeof pages

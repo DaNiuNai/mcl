@@ -1,8 +1,31 @@
 import type { LauncherState } from '@shared/launcher'
 import type { Page } from '@renderer/navigation'
-import Icon from '@renderer/components/common/Icon'
+import {
+  ArrowRight,
+  Coffee,
+  Cpu,
+  Download,
+  Folder,
+  Layers,
+  ListChecks,
+  Play,
+  Settings
+} from 'lucide-react'
+import { Button } from '@renderer/components/ui/button'
+import { Badge } from '@renderer/components/ui/badge'
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@renderer/components/ui/card'
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemMedia,
+  ItemTitle
+} from '@renderer/components/ui/item'
+import { pages } from '@renderer/navigation'
+import landscape from '@renderer/assets/ridge.png'
 import CustomHome from './CustomHome'
-import QuickArt from './QuickArt'
 
 interface Props {
   state: LauncherState
@@ -45,132 +68,143 @@ export default function Home({
     else if (selected) launch()
     else navigate(showDownloads ? 'downloads' : 'settings')
   }
+  const ActionIcon = task ? ListChecks : selected ? Play : Download
+  const background = state.appearance.background
+    ? 'mcl-media://background/' + encodeURIComponent(state.appearance.background)
+    : landscape
   return (
-    <div className="home-page">
-      <section
-        className="landscape-hero"
-        style={
-          state.appearance.background
-            ? {
-                backgroundImage:
-                  'url("mcl-media://background/' +
-                  encodeURIComponent(state.appearance.background) +
-                  '")'
-              }
-            : undefined
-        }
+    <div className="grid gap-5">
+      <Card
+        className="grid gap-0 overflow-hidden py-0 md:grid-cols-[1.2fr_1fr]"
         aria-label="Minecraft Java 版启动面板"
       >
-        <div className="hero-content">
-          <div className="hero-edition">
-            <span className="edition-mark">◈</span> JAVA EDITION
-          </div>
-          <h2>Minecraft</h2>
-          <p>
+        <div className="flex flex-col items-start justify-center gap-4 p-6 lg:p-8">
+          <Badge variant="secondary">Java Edition</Badge>
+          <h2 className="text-4xl font-semibold tracking-tight">Minecraft</h2>
+          <p className="text-sm text-muted-foreground">
             {selected
-              ? `当前实例 · ${selected.id}`
+              ? '当前实例 · ' + selected.id
               : '安装第一个游戏版本，或在设置中选择已有游戏目录。'}
           </p>
-          <div className="hero-actions">
-            <button
-              className="hero-primary"
-              onClick={primary}
-              disabled={launching || Boolean(task && !showTasks)}
-            >
-              <Icon name={task ? 'tasks' : selected ? 'play' : 'download'} size={17} />
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={primary} disabled={launching || Boolean(task && !showTasks)}>
+              <ActionIcon data-icon="inline-start" />
               {action}
-            </button>
+            </Button>
             {showVersions && (
-              <button className="hero-secondary" onClick={() => navigate('versions')}>
-                <Icon name="stack" size={16} />
+              <Button variant="outline" onClick={() => navigate('versions')}>
+                <Layers data-icon="inline-start" />
                 选择版本
-              </button>
+              </Button>
             )}
           </div>
         </div>
-      </section>
+        <div className="relative min-h-36 overflow-hidden">
+          <img src={background} alt="" className="absolute inset-0 size-full object-cover" />
+        </div>
+      </Card>
       {(state.appearance.useRemote ? state.appearance.homeUrl : state.appearance.homeFile) && (
         <CustomHome
           source={state.appearance.useRemote ? state.appearance.homeUrl : state.appearance.homeFile}
         />
       )}
       {availableCards.length > 0 && (
-        <section>
-          <div className="section-heading">
-            <h2>快捷入口</h2>
-          </div>
-          <div className="quick-grid">
-            {availableCards.map((c) => (
-              <button className="quick-card" key={c.page} onClick={() => navigate(c.page)}>
-                <QuickArt kind={c.page} />
-                <span>
-                  <strong>{c.title}</strong>
-                  <small>{c.desc}</small>
-                </span>
-                <Icon name="chevron" size={15} />
-              </button>
-            ))}
-          </div>
+        <section className="grid gap-3" aria-label="快捷入口">
+          <h2 className="text-base font-semibold">快捷入口</h2>
+          <ItemGroup className="grid gap-3 sm:grid-cols-3">
+            {availableCards.map((card) => {
+              const Icon = pages[card.page].icon
+              return (
+                <Item
+                  key={card.page}
+                  variant="outline"
+                  className="h-auto justify-start whitespace-normal text-left"
+                  render={
+                    <Button variant="outline" type="button" onClick={() => navigate(card.page)} />
+                  }
+                >
+                  <ItemMedia variant="icon">
+                    <Icon />
+                  </ItemMedia>
+                  <ItemContent>
+                    <ItemTitle>{card.title}</ItemTitle>
+                    <ItemDescription>{card.desc}</ItemDescription>
+                  </ItemContent>
+                </Item>
+              )
+            })}
+          </ItemGroup>
         </section>
       )}
-      <section>
-        <div className="section-heading">
-          <h2>运行环境</h2>
-          <button className="text-btn" onClick={() => navigate('settings')}>
-            启动设置 <Icon name="chevron" size={13} />
-          </button>
-        </div>
-        <div className="environment-card">
-          <div className="environment-row">
-            <span className="env-icon">
-              <Icon name="java" />
-            </span>
-            <span className="env-name">
-              <strong>Java 运行时</strong>
-              <small>{state.java?.path || '尚未检测到可用的 Java'}</small>
-            </span>
-            {state.java && (!selected || state.java.major >= selected.javaMajor) ? (
-              <span className="status-pill green">
-                <i />
-                Java {state.java.major}
-              </span>
-            ) : (
-              <button
-                className="inline-btn"
-                disabled={Boolean(task)}
-                onClick={selected ? installJava : () => navigate('settings')}
-              >
-                {selected ? '安装 Java ' + selected.javaMajor : '配置 Java'}{' '}
-                <Icon name={selected ? 'download' : 'chevron'} size={13} />
-              </button>
-            )}
-          </div>
-          <div className="environment-row">
-            <span className="env-icon">
-              <Icon name="folder" />
-            </span>
-            <span className="env-name">
-              <strong>游戏目录</strong>
-              <small title={state.settings.gameDir}>{state.settings.gameDir}</small>
-            </span>
-            <button className="text-btn env-action" onClick={() => navigate('settings')}>
-              管理 <Icon name="chevron" size={13} />
-            </button>
-          </div>
-          <div className="environment-row">
-            <span className="env-icon">
-              <Icon name="memory" />
-            </span>
-            <span className="env-name">
-              <strong>游戏内存</strong>
-              <small>Java 最大堆内存</small>
-            </span>
-            <span className="value-label">
-              {Number((state.settings.memoryMb / 1024).toFixed(2))} GB
-            </span>
-          </div>
-        </div>
-      </section>
+      <Card>
+        <CardHeader>
+          <CardTitle>运行环境</CardTitle>
+          <CardAction>
+            <Button variant="ghost" size="sm" onClick={() => navigate('settings')}>
+              <Settings data-icon="inline-start" />
+              启动设置
+            </Button>
+          </CardAction>
+        </CardHeader>
+        <CardContent>
+          <ItemGroup className="divide-y">
+            <Item>
+              <ItemMedia variant="icon">
+                <Coffee />
+              </ItemMedia>
+              <ItemContent>
+                <ItemTitle>Java 运行时</ItemTitle>
+                <ItemDescription className="break-all">
+                  {state.java?.path || '尚未检测到可用的 Java'}
+                </ItemDescription>
+              </ItemContent>
+              <ItemActions>
+                {state.java && (!selected || state.java.major >= selected.javaMajor) ? (
+                  <Badge variant="secondary">Java {state.java.major}</Badge>
+                ) : (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={Boolean(task)}
+                    onClick={selected ? installJava : () => navigate('settings')}
+                  >
+                    {selected ? '安装 Java ' + selected.javaMajor : '配置 Java'}
+                  </Button>
+                )}
+              </ItemActions>
+            </Item>
+            <Item>
+              <ItemMedia variant="icon">
+                <Folder />
+              </ItemMedia>
+              <ItemContent>
+                <ItemTitle>游戏目录</ItemTitle>
+                <ItemDescription className="break-all">{state.settings.gameDir}</ItemDescription>
+              </ItemContent>
+              <ItemActions>
+                <Button variant="ghost" size="sm" onClick={() => navigate('settings')}>
+                  管理
+                  <ArrowRight data-icon="inline-end" />
+                </Button>
+              </ItemActions>
+            </Item>
+            <Item>
+              <ItemMedia variant="icon">
+                <Cpu />
+              </ItemMedia>
+              <ItemContent>
+                <ItemTitle>游戏内存</ItemTitle>
+                <ItemDescription>Java 最大堆内存</ItemDescription>
+              </ItemContent>
+              <ItemActions>
+                <Badge variant="outline">
+                  {Number((state.settings.memoryMb / 1024).toFixed(2))} GB
+                </Badge>
+              </ItemActions>
+            </Item>
+          </ItemGroup>
+        </CardContent>
+      </Card>
     </div>
   )
 }

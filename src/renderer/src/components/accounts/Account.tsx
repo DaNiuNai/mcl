@@ -1,6 +1,22 @@
+import { Button } from '@renderer/components/ui/button'
+import { Field, FieldLabel, FieldGroup } from '@renderer/components/ui/field'
+import { NativeSelect, NativeSelectOption } from '@renderer/components/ui/native-select'
+import { Input } from '@renderer/components/ui/input'
+import { Card, CardContent } from '@renderer/components/ui/card'
+import { Alert, AlertDescription } from '@renderer/components/ui/alert'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@renderer/components/ui/tabs'
 import { useEffect, useRef, useState } from 'react'
 import type { LauncherState } from '@shared/launcher'
-import Icon, { Avatar } from '@renderer/components/common/Icon'
+import { X, UserRound } from 'lucide-react'
+import { Avatar, AvatarFallback } from '@renderer/components/ui/avatar'
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle
+} from '@renderer/components/ui/dialog'
 import SkinManager from './SkinManager'
 import MicrosoftAccount from './MicrosoftAccount'
 export default function Account({
@@ -50,14 +66,6 @@ export default function Account({
       live = false
     }
   }, [state.selected, state.settings.gameDir])
-  const dialog = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
-    const d = dialog.current
-    d?.showModal()
-    return () => {
-      d?.close()
-    }
-  }, [])
   async function run(action: () => Promise<void>, exit = false): Promise<void> {
     setBusy(true)
     setError('')
@@ -72,164 +80,199 @@ export default function Account({
     }
   }
   return (
-    <dialog
-      ref={dialog}
-      className="account-dialog"
-      onCancel={(e) => {
-        e.preventDefault()
-        onClose()
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose()
       }}
     >
-      <div className="card-heading">
-        <h2>玩家账户</h2>
-        <button className="icon-btn" onClick={onClose} aria-label="关闭">
-          <Icon name="close" size={16} />
-        </button>
-      </div>
-      <div className="account-id">
-        <Avatar />
-        <div>
-          <strong>{state.third?.name || state.microsoft || state.username}</strong>
-          <small>{state.third ? '第三方账户' : state.microsoft ? '微软账户' : '离线账户'}</small>
-        </div>
-      </div>
-      <div className="segmented">
-        {[
-          ['local', '离线'],
-          ['ms', '微软'],
-          ['third', '第三方'],
-          ['skin', '皮肤']
-        ].map(([k, t]) => (
-          <button
-            key={k}
-            className={mode === k ? 'chosen' : ''}
-            disabled={busy}
-            onClick={() => {
-              choseTab.current = true
-              setMode(k)
-              setError('')
-            }}
-          >
-            {t}
-          </button>
-        ))}
-      </div>
-      {mode === 'skin' ? (
-        <SkinManager online={!!state.microsoft} third={!!state.third} />
-      ) : mode === 'ms' ? (
-        <MicrosoftAccount state={state} busy={busy} run={run} onClose={onClose} />
-      ) : mode === 'third' ? (
-        <form
-          className="extras-panel"
-          onSubmit={(e) => {
-            e.preventDefault()
-            void run(() => window.api.thirdLogin(provider, server, user, password), true)
-          }}
-        >
-          {savedThird && (
-            <div className="extras-row">
-              <span>
-                {savedThird.name} · {savedThird.provider === 'nide' ? '统一通行证' : 'Authlib'}
-              </span>
-              <button
-                disabled={busy}
-                type="button"
-                onClick={() => void run(() => window.api.useThird(), true)}
-              >
-                使用保存的角色
-              </button>
-            </div>
-          )}
-          <label>
-            认证类型
-            <select
-              value={provider}
-              onChange={(e) => {
-                setProvider(e.target.value as typeof provider)
-                setServer('')
-              }}
-            >
-              <option value="authlib">Authlib Injector / LittleSkin</option>
-              <option value="nide">统一通行证</option>
-            </select>
-          </label>
-          <label>
-            {provider === 'nide' ? '服务器 ID' : '认证服务器地址'}
-            <input
-              required
-              placeholder={
-                provider === 'nide' ? '32 位服务器 ID' : 'https://littleskin.cn/api/yggdrasil'
-              }
-              value={server}
-              onChange={(e) => setServer(e.target.value)}
-            />
-          </label>
-          <label>
-            此服务的用户名或邮箱
-            <input
-              autoComplete="username"
-              required
-              value={user}
-              onChange={(e) => setUser(e.target.value)}
-            />
-          </label>
-          <label>
-            密码
-            <input
-              type="password"
-              autoComplete="current-password"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-          </label>
-          <button disabled={busy}>登录此服务器</button>
-          {savedThird && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() =>
-                void run(async () => {
-                  await window.api.forgetThird()
-                  setSavedThird(null)
-                })
-              }
-            >
-              退出第三方账户
-            </button>
-          )}
-        </form>
-      ) : (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault()
-            void run(() => window.api.setUsername(name), true)
-          }}
-        >
-          <label>
-            角色名称
-            <input
-              minLength={3}
-              maxLength={16}
-              pattern="[a-zA-Z0-9_]{3,16}"
-              required
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
-          </label>
-          <div className="modal-actions">
-            <button className="primary-btn" disabled={busy}>
-              保存角色
-            </button>
+      <DialogContent showCloseButton={false} className="max-h-[85svh] overflow-y-auto sm:max-w-lg">
+        <DialogHeader className="flex-row items-center gap-3">
+          <Avatar>
+            <AvatarFallback>
+              <UserRound />
+            </AvatarFallback>
+          </Avatar>
+          <div className="min-w-0 flex-1">
+            <DialogTitle>玩家账户</DialogTitle>
+            <DialogDescription>
+              {state.third?.name || state.microsoft || state.username} ·{' '}
+              {state.third ? '第三方账户' : state.microsoft ? '微软账户' : '离线账户'}
+            </DialogDescription>
           </div>
-        </form>
-      )}
-      {busy && mode !== 'ms' && <p role="status">正在处理…</p>}
-      {error && (
-        <p className="error-msg" role="alert">
-          {error}
-        </p>
-      )}
-    </dialog>
+          <DialogClose render={<Button size="icon-sm" variant="ghost" aria-label="关闭" />}>
+            <X />
+          </DialogClose>
+        </DialogHeader>
+        <Tabs
+          value={mode}
+          onValueChange={(key) => {
+            choseTab.current = true
+            setMode(String(key))
+            setError('')
+          }}
+          className="gap-4"
+        >
+          <TabsList aria-label="账户类型">
+            {[
+              ['local', '离线'],
+              ['ms', '微软'],
+              ['third', '第三方'],
+              ['skin', '皮肤']
+            ].map(([k, t]) => (
+              <TabsTrigger key={k} value={k} disabled={busy}>
+                {t}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+          <TabsContent value={mode}>
+            {mode === 'skin' ? (
+              <SkinManager online={!!state.microsoft} third={!!state.third} />
+            ) : mode === 'ms' ? (
+              <MicrosoftAccount state={state} busy={busy} run={run} onClose={onClose} />
+            ) : mode === 'third' ? (
+              <Card>
+                <CardContent>
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault()
+                      void run(() => window.api.thirdLogin(provider, server, user, password), true)
+                    }}
+                  >
+                    <FieldGroup>
+                      {savedThird && (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span>
+                            {savedThird.name} ·{' '}
+                            {savedThird.provider === 'nide' ? '统一通行证' : 'Authlib'}
+                          </span>
+                          <Button
+                            disabled={busy}
+                            type="button"
+                            onClick={() => void run(() => window.api.useThird(), true)}
+                            variant="outline"
+                          >
+                            使用保存的角色
+                          </Button>
+                        </div>
+                      )}
+                      <Field>
+                        <FieldLabel htmlFor="account-provider">认证类型</FieldLabel>
+                        <NativeSelect
+                          value={provider}
+                          onChange={(e) => {
+                            setProvider(e.target.value as typeof provider)
+                            setServer('')
+                          }}
+                          id="account-provider"
+                          className="max-w-full"
+                        >
+                          <NativeSelectOption value="authlib">
+                            Authlib Injector / LittleSkin
+                          </NativeSelectOption>
+                          <NativeSelectOption value="nide">统一通行证</NativeSelectOption>
+                        </NativeSelect>
+                      </Field>
+                      <Field>
+                        <FieldLabel htmlFor="account-server">
+                          {provider === 'nide' ? '服务器 ID' : '认证服务器地址'}
+                        </FieldLabel>
+                        <Input
+                          required
+                          placeholder={
+                            provider === 'nide'
+                              ? '32 位服务器 ID'
+                              : 'https://littleskin.cn/api/yggdrasil'
+                          }
+                          value={server}
+                          onChange={(e) => setServer(e.target.value)}
+                          id="account-server"
+                        />
+                      </Field>
+                      <Field>
+                        <FieldLabel htmlFor="account-user">此服务的用户名或邮箱</FieldLabel>
+                        <Input
+                          autoComplete="username"
+                          required
+                          value={user}
+                          onChange={(e) => setUser(e.target.value)}
+                          id="account-user"
+                        />
+                      </Field>
+                      <Field>
+                        <FieldLabel htmlFor="account-password">密码</FieldLabel>
+                        <Input
+                          type="password"
+                          autoComplete="current-password"
+                          required
+                          value={password}
+                          onChange={(e) => setPassword(e.target.value)}
+                          id="account-password"
+                        />
+                      </Field>
+                      <Button disabled={busy} type="submit">
+                        登录此服务器
+                      </Button>
+                      {savedThird && (
+                        <Button
+                          type="button"
+                          disabled={busy}
+                          onClick={() =>
+                            void run(async () => {
+                              await window.api.forgetThird()
+                              setSavedThird(null)
+                            })
+                          }
+                          variant="outline"
+                        >
+                          退出第三方账户
+                        </Button>
+                      )}
+                    </FieldGroup>
+                  </form>
+                </CardContent>
+              </Card>
+            ) : (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  void run(() => window.api.setUsername(name), true)
+                }}
+              >
+                <FieldGroup>
+                  <Field>
+                    <FieldLabel htmlFor="account-name">角色名称</FieldLabel>
+                    <Input
+                      minLength={3}
+                      maxLength={16}
+                      pattern="[a-zA-Z0-9_]{3,16}"
+                      required
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      id="account-name"
+                    />
+                  </Field>
+                  <div className="flex justify-end gap-2">
+                    <Button disabled={busy} type="submit">
+                      保存角色
+                    </Button>
+                  </div>
+                </FieldGroup>
+              </form>
+            )}
+          </TabsContent>
+        </Tabs>
+        {busy && mode !== 'ms' && (
+          <Alert role="status">
+            <AlertDescription>正在处理…</AlertDescription>
+          </Alert>
+        )}
+        {error && (
+          <Alert role="alert" variant="destructive">
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        )}
+      </DialogContent>
+    </Dialog>
   )
 }

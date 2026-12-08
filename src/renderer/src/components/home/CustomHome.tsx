@@ -1,3 +1,6 @@
+import { Button } from '@renderer/components/ui/button'
+import { Card, CardContent } from '@renderer/components/ui/card'
+import { Alert, AlertDescription } from '@renderer/components/ui/alert'
 import { useEffect, useState } from 'react'
 import type { HomeCard } from '@shared/desktop'
 function parse(raw: string): HomeCard[] {
@@ -67,28 +70,37 @@ export default function CustomHome({ source }: { source: string }): React.JSX.El
     }
   }, [source, n])
   return (
-    <section className="extras-panel">
-      <div className="extras-row">
-        <h2>自定义主页</h2>
-        <button onClick={() => setN(n + 1)}>刷新</button>
-      </div>
-      {msg ? (
-        <p role="alert">{msg}</p>
-      ) : (
-        cards.map((c, i) => (
-          <article key={i}>
-            <h3>{c.title}</h3>
-            <p style={{ whiteSpace: 'pre-line' }}>{c.text}</p>
-            {c.link && (
-              <button
-                onClick={() => void window.api.contentLink(c.link!).catch((e) => setMsg(String(e)))}
-              >
-                打开链接 ↗
-              </button>
-            )}
-          </article>
-        ))
-      )}
-    </section>
+    <Card>
+      <CardContent className="flex min-w-0 flex-col gap-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="text-base font-semibold">自定义主页</h2>
+          <Button onClick={() => setN(n + 1)} variant="outline">
+            刷新
+          </Button>
+        </div>
+        {msg ? (
+          <Alert role="alert" variant="destructive">
+            <AlertDescription>{msg}</AlertDescription>
+          </Alert>
+        ) : (
+          cards.map((c, i) => (
+            <article key={i}>
+              <h3 className="text-sm font-semibold">{c.title}</h3>
+              <p className="whitespace-pre-line">{c.text}</p>
+              {c.link && (
+                <Button
+                  onClick={() =>
+                    void window.api.contentLink(c.link!).catch((e) => setMsg(String(e)))
+                  }
+                  variant="outline"
+                >
+                  打开链接 ↗
+                </Button>
+              )}
+            </article>
+          ))
+        )}
+      </CardContent>
+    </Card>
   )
 }

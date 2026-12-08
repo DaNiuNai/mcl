@@ -1,8 +1,44 @@
+import {
+  Accordion,
+  AccordionItem,
+  AccordionTrigger,
+  AccordionContent
+} from '@renderer/components/ui/accordion'
+import {
+  ImageIcon,
+  Box,
+  Puzzle,
+  Sun,
+  Layers,
+  Code,
+  ChevronDown,
+  Download,
+  ChevronRight,
+  Check,
+  RefreshCw,
+  Search,
+  SearchX,
+  ChevronLeft
+} from 'lucide-react'
+import { Button } from '@renderer/components/ui/button'
+import { Field, FieldLabel, FieldGroup } from '@renderer/components/ui/field'
+import { NativeSelect, NativeSelectOption } from '@renderer/components/ui/native-select'
+import { Input } from '@renderer/components/ui/input'
+import { Card, CardHeader, CardTitle, CardContent } from '@renderer/components/ui/card'
+import { InputGroup, InputGroupAddon, InputGroupInput } from '@renderer/components/ui/input-group'
+import { Alert, AlertDescription } from '@renderer/components/ui/alert'
+import { Badge } from '@renderer/components/ui/badge'
+import {
+  Collapsible,
+  CollapsibleTrigger,
+  CollapsibleContent
+} from '@renderer/components/ui/collapsible'
+import { ToggleGroup, ToggleGroupItem } from '@renderer/components/ui/toggle-group'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@renderer/components/ui/tabs'
 import { useEffect, useEffectEvent, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { CatalogSearch, ResourceKind, ResourceProject, ResourceVersion } from '@shared/catalog'
 import ComponentInstaller from './ComponentInstaller'
-import '@renderer/assets/styles/downloads.css'
 
 export type DownloadSection = 'game' | ResourceKind
 interface GameEntry {
@@ -34,46 +70,18 @@ const types: Record<string, string> = {
   old_alpha: '远古 Alpha',
   old_beta: '远古 Beta'
 }
-const paths = {
-  game: 'm12 2 8 4.5v10L12 21l-8-4.5v-10L12 2Zm0 9 8-4.5M12 11 4 6.5M12 11v10',
-  mod: 'M8 4h4a2.5 2.5 0 1 1 5 0h3v5a2.5 2.5 0 1 0 0 5v5h-5a2.5 2.5 0 1 0-5 0H5v-6a2.5 2.5 0 1 0 0-5V4h3Z',
-  modpack: 'm3 8 9-5 9 5-9 5-9-5Zm0 4 9 5 9-5M3 16l9 5 9-5',
-  resourcepack: 'M4 4h16v16H4z M4 16l5-5 4 4 3-3 4 4 M15 8h.01',
-  shader:
-    'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5 M16.5 12a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0Z',
-  datapack: 'M8 6 3 12l5 6m8-12 5 6-5 6m-3-15-2 18',
-  search: 'M16 10a6 6 0 1 1-12 0 6 6 0 0 1 12 0Zm-2 5 6 6',
-  refresh: 'M20 5v5h-5M4 19v-5h5M20 10a8 8 0 0 0-14-4m-2 8a8 8 0 0 0 14 4',
-  arrow: 'm9 5 7 7-7 7',
-  back: 'm14 5-7 7 7 7',
-  save: 'M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4',
-  check: 'm4 12 5 5L20 6',
-  searchEmpty: 'M16 10a6 6 0 1 1-12 0 6 6 0 0 1 12 0Zm-2 5 6 6M7 10h6'
+const resourceIcons = {
+  game: Box,
+  mod: Puzzle,
+  modpack: Layers,
+  resourcepack: ImageIcon,
+  shader: Sun,
+  datapack: Code
 }
-function Glyph({
-  name,
-  size = 17
-}: {
-  name: keyof typeof paths
-  size?: number
-}): React.JSX.Element {
-  return (
-    <svg
-      aria-hidden="true"
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d={paths[name]} />
-    </svg>
-  )
+function ResourceTypeIcon({ kind }: { kind: DownloadSection }): React.JSX.Element {
+  const Icon = resourceIcons[kind]
+  return <Icon aria-hidden="true" />
 }
-
 function message(error: unknown): string {
   const raw = error instanceof Error ? error.message : String(error)
   const clean = raw.replace(/^Error invoking remote method '[^']+':\s*(?:Error:\s*)?/, '')
@@ -112,15 +120,17 @@ function Notice({
   retry?: () => void
 }): React.JSX.Element {
   return (
-    <div className="dl-notice" role="status">
-      {children}
-      {retry && (
-        <button className="dl-button" onClick={retry}>
-          <Glyph name="refresh" size={14} />
-          重试
-        </button>
-      )}
-    </div>
+    <Alert role="status">
+      <AlertDescription>
+        {children}
+        {retry && (
+          <Button onClick={retry} variant="outline">
+            <RefreshCw size={14} aria-hidden="true" />
+            重试
+          </Button>
+        )}
+      </AlertDescription>
+    </Alert>
   )
 }
 
@@ -150,22 +160,24 @@ function InstallPanel({
   back: () => void
 }): React.JSX.Element {
   return (
-    <div className="dl-stack">
-      <button onClick={back} className="dl-back">
-        <Glyph name="back" size={15} />
+    <div className="flex min-w-0 flex-col gap-4">
+      <Button onClick={back} variant="ghost" className="w-fit self-start">
+        <ChevronLeft size={15} aria-hidden="true" />
         版本列表
-      </button>
-      <div className="dl-panel dl-detail">
-        <span className="dl-tile">
-          <Glyph name="game" size={28} />
-        </span>
-        <div>
-          <h2>Minecraft {entry.id}</h2>
-          <p>
-            {types[gameCategory(entry)] ?? entry.type} · {dateLabel(entry.releaseTime)} 发布
-          </p>
-        </div>
-      </div>
+      </Button>
+      <Card>
+        <CardContent className="flex items-center gap-4">
+          <span className="grid size-12 shrink-0 place-items-center rounded-lg bg-muted">
+            <Box size={28} aria-hidden="true" />
+          </span>
+          <div>
+            <h2 className="text-base font-semibold">Minecraft {entry.id}</h2>
+            <p className="text-sm leading-relaxed">
+              {types[gameCategory(entry)] ?? entry.type} · {dateLabel(entry.releaseTime)} 发布
+            </p>
+          </div>
+        </CardContent>
+      </Card>
       <ComponentInstaller game={entry.id} busy={busy} installed={installedIds.includes(entry.id)} />
     </div>
   )
@@ -238,108 +250,138 @@ function Games({ installedIds, onInstall, busy, loadVersions }: DownloadsProps):
           ]
         : []
   return (
-    <div className="dl-stack">
-      <header className="dl-subhead">
+    <div className="flex min-w-0 flex-col gap-4">
+      <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2>原版游戏</h2>
-          <p>Minecraft Java 版</p>
+          <h2 className="text-base font-semibold">原版游戏</h2>
+          <p className="text-sm leading-relaxed">Minecraft Java 版</p>
         </div>
-        <button className="dl-button" onClick={() => setRefresh(refresh + 1)}>
-          <Glyph name="refresh" size={15} />
+        <Button onClick={() => setRefresh(refresh + 1)} variant="outline">
+          <RefreshCw size={15} aria-hidden="true" />
           刷新清单
-        </button>
+        </Button>
       </header>
       {!search &&
         pinned
           .filter((v): v is GameEntry => !!v)
           .map((v) => (
-            <button key={v.id} className="dl-latest" onClick={() => setSelected(v)}>
-              <span className="dl-latest-art" aria-hidden="true">
-                <Glyph name="game" size={37} />
+            <Button
+              key={v.id}
+              onClick={() => setSelected(v)}
+              variant="ghost"
+              className="h-auto w-full min-w-0 justify-start gap-3 whitespace-normal py-3 text-left"
+            >
+              <span
+                aria-hidden="true"
+                className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted"
+              >
+                <Box size={37} aria-hidden="true" />
               </span>
-              <span className="dl-latest-title">
-                <small>{gameCategory(v) === 'release' ? '最新正式版' : '最新预览版'}</small>
+              <span className="grid min-w-0 flex-1 gap-1 break-words">
+                <small className="text-xs text-muted-foreground">
+                  {gameCategory(v) === 'release' ? '最新正式版' : '最新预览版'}
+                </small>
                 <strong>Minecraft {v.id}</strong>
               </span>
-              <span className="dl-latest-date">{dateLabel(v.releaseTime)} 发布</span>
-              <Glyph name="arrow" />
-            </button>
+              <span className="ml-auto text-xs text-muted-foreground">
+                {dateLabel(v.releaseTime)} 发布
+              </span>
+              <ChevronRight aria-hidden="true" />
+            </Button>
           ))}
-      <div className="dl-panel">
-        <div className="dl-controls">
-          <div className="dl-segments" aria-label="版本类型">
-            {[
-              ['release', '正式版'],
-              ['snapshot', '快照版'],
-              ['old', '远古版'],
-              ['special', '愚人节版'],
-              ['all', '全部']
-            ].map(([key, label]) => (
-              <button
-                key={key}
-                aria-pressed={active === key}
-                onClick={() => {
-                  setActive(key)
+      <Card>
+        <CardContent className="flex min-w-0 flex-col gap-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <ToggleGroup
+              variant="outline"
+              aria-label="版本类型"
+              value={[active]}
+              onValueChange={(values) => {
+                if (values[0]) {
+                  setActive(values[0])
+                  setLimit(30)
+                }
+              }}
+              className="flex-wrap"
+            >
+              {[
+                ['release', '正式版'],
+                ['snapshot', '快照版'],
+                ['old', '远古版'],
+                ['special', '愚人节版'],
+                ['all', '全部']
+              ].map(([key, label]) => (
+                <ToggleGroupItem key={key} value={key}>
+                  {label}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+            <InputGroup className="min-w-40 flex-1">
+              <InputGroupAddon>
+                <Search aria-hidden="true" />
+              </InputGroupAddon>
+              <InputGroupInput
+                aria-label="搜索游戏版本"
+                placeholder="搜索版本号"
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value)
                   setLimit(30)
                 }}
-              >
-                {label}
-              </button>
-            ))}
+              />
+            </InputGroup>
           </div>
-          <label className="dl-search">
-            <Glyph name="search" />
-            <input
-              aria-label="搜索游戏版本"
-              placeholder="搜索版本号"
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value)
-                setLimit(30)
-              }}
-            />
-          </label>
-        </div>
-        {error ? (
-          <Notice retry={() => setRefresh(refresh + 1)}>{error}</Notice>
-        ) : !versions ? (
-          <Notice>正在获取 Mojang 版本清单…</Notice>
-        ) : filtered.length === 0 ? (
-          <Notice>
-            <Glyph name="searchEmpty" />
-            没有符合条件的游戏版本
-          </Notice>
-        ) : (
-          <>
-            <div className="dl-rows">
-              {filtered.slice(0, limit).map((v) => (
-                <button className="dl-game-row" onClick={() => setSelected(v)} key={v.id}>
-                  <span className={`dl-mini-tile dl-${v.type}`}>
-                    <Glyph name="game" size={20} />
-                  </span>
-                  <span className="dl-game-id">
-                    <strong>{v.id}</strong>
-                    <small>{types[gameCategory(v)] ?? v.type}</small>
-                  </span>
-                  {installedIds.includes(v.id) && (
-                    <span className="dl-installed">
-                      <Glyph name="check" size={13} />
-                      已安装
+          {error ? (
+            <Notice retry={() => setRefresh(refresh + 1)}>{error}</Notice>
+          ) : !versions ? (
+            <Notice>正在获取 Mojang 版本清单…</Notice>
+          ) : filtered.length === 0 ? (
+            <Notice>
+              <SearchX aria-hidden="true" />
+              没有符合条件的游戏版本
+            </Notice>
+          ) : (
+            <>
+              <div className="grid divide-y">
+                {filtered.slice(0, limit).map((v) => (
+                  <Button
+                    onClick={() => setSelected(v)}
+                    key={v.id}
+                    variant="ghost"
+                    className="h-auto w-full min-w-0 justify-start gap-3 whitespace-normal py-3 text-left"
+                  >
+                    <span className="grid size-10 shrink-0 place-items-center rounded-md bg-muted">
+                      <Box size={20} aria-hidden="true" />
                     </span>
-                  )}
-                  <span className="dl-row-date">{dateLabel(v.releaseTime)}</span>
-                  <Glyph name="arrow" size={15} />
-                </button>
-              ))}
-            </div>
-            {filtered.length > limit && (
-              <button className="dl-more" onClick={() => setLimit(limit + 30)}>
-                显示更多版本（{filtered.length - limit}）
-              </button>
-            )}
-          </>
-        )}
-      </div>
+                    <span className="grid min-w-0 flex-1 gap-1 break-words">
+                      <strong>{v.id}</strong>
+                      <small className="text-xs text-muted-foreground">
+                        {types[gameCategory(v)] ?? v.type}
+                      </small>
+                    </span>
+                    {installedIds.includes(v.id) && (
+                      <Badge variant="secondary">
+                        <Check size={13} aria-hidden="true" />
+                        已安装
+                      </Badge>
+                    )}
+                    <span className="ml-auto text-xs text-muted-foreground">
+                      {dateLabel(v.releaseTime)}
+                    </span>
+                    <ChevronRight size={15} aria-hidden="true" />
+                  </Button>
+                ))}
+              </div>
+
+              {filtered.length > limit && (
+                <Button onClick={() => setLimit(limit + 30)} variant="outline" className="w-full">
+                  显示更多版本（{filtered.length - limit}）
+                </Button>
+              )}
+            </>
+          )}
+        </CardContent>
+      </Card>
     </div>
   )
 }
@@ -353,11 +395,11 @@ function ResourceIcon({
 }): React.JSX.Element {
   const [failed, setFailed] = useState(false)
   return (
-    <span className="dl-project-icon">
+    <span className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-md bg-muted [&>img]:size-full [&>img]:object-cover">
       {project.icon && !failed ? (
         <img src={project.icon} alt="" loading="lazy" onError={() => setFailed(true)} />
       ) : (
-        <Glyph name={kind} size={25} />
+        <ResourceTypeIcon kind={kind} />
       )}
     </span>
   )
@@ -373,16 +415,17 @@ function Dependency({
   const info = useRequest(dep.id, () => window.api.resourceProject(dep.id))
   return (
     <span>
-      <button
-        className="dl-back"
+      <Button
         disabled={!info.data}
         onClick={() => {
           if (info.data) open(info.data)
         }}
+        variant="ghost"
+        className="w-fit self-start"
       >
         {dep.required ? '必需前置' : '可选前置'} · {info.data?.title ?? dep.title}
-      </button>
-      {info.error && <small>{info.error}</small>}
+      </Button>
+      {info.error && <small className="text-xs text-muted-foreground">{info.error}</small>}
     </span>
   )
 }
@@ -416,37 +459,37 @@ function ResourceFiles({
     }
   }
   return (
-    <div className="dl-files">
+    <div className="grid gap-3 rounded-md bg-muted/50 p-3 [&>div]:flex [&>div]:flex-wrap [&>div]:items-center [&>div]:gap-2 [&>div>span]:min-w-0 [&>div>span]:flex-1 [&>div>span]:break-all [&_small]:block">
       {version.files.map((file) => (
         <div key={file.name}>
           <span>
             {file.name}
-            <small>{fileSize(file.size)}</small>
+            <small className="text-xs text-muted-foreground">{fileSize(file.size)}</small>
           </span>
           {kind === 'modpack' && (
-            <button
-              className="dl-primary"
-              disabled={!!saving}
-              onClick={() => void save(file.name, true)}
-            >
+            <Button disabled={!!saving} onClick={() => void save(file.name, true)}>
               安装整合包
-            </button>
+            </Button>
           )}
-          <button className="dl-button" disabled={!!saving} onClick={() => void save(file.name)}>
-            <Glyph name="save" size={14} />
+          <Button disabled={!!saving} onClick={() => void save(file.name)} variant="outline">
+            <Download size={14} aria-hidden="true" />
             {saving === file.name ? '保存中…' : '另存为'}
-          </button>
+          </Button>
         </div>
       ))}
       {kind !== 'modpack' &&
         version.dependencies?.map((dep) => (
           <Dependency key={dep.id} dep={dep} open={openProject} />
         ))}
-      {saved && <p role="status">{saved}</p>}
+      {saved && (
+        <Alert role="status">
+          <AlertDescription>{saved}</AlertDescription>
+        </Alert>
+      )}
       {error && (
-        <p className="dl-error" role="alert">
-          {error}
-        </p>
+        <Alert role="alert" variant="destructive">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
       )}
     </div>
   )
@@ -465,7 +508,6 @@ function ProjectDetail({
   const [child, setChild] = useState<ResourceProject>()
   const [webError, setWebError] = useState('')
   const [limit, setLimit] = useState(20)
-  const [open, setOpen] = useState('')
   const { data, error } = useRequest(String(refresh), () =>
     window.api.getResourceVersions(
       project.id,
@@ -483,72 +525,87 @@ function ProjectDetail({
       />
     )
   return (
-    <div className="dl-stack">
-      <button className="dl-back" onClick={back}>
-        <Glyph name="back" size={15} />
+    <div className="flex min-w-0 flex-col gap-4">
+      <Button onClick={back} variant="ghost" className="w-fit self-start">
+        <ChevronLeft size={15} aria-hidden="true" />
         返回搜索结果
-      </button>
-      <div className="dl-panel dl-detail">
-        <ResourceIcon project={project} kind={filters.kind} />
-        <div>
-          <h2>{project.title}</h2>
-          <p>
-            {project.author} · {countFormat.format(project.downloads)} 次下载
-          </p>
-        </div>
-      </div>
-      <button
-        className="dl-back"
+      </Button>
+      <Card>
+        <CardContent className="flex items-center gap-4">
+          <ResourceIcon project={project} kind={filters.kind} />
+          <div>
+            <h2 className="text-base font-semibold">{project.title}</h2>
+            <p className="text-sm leading-relaxed">
+              {project.author} · {countFormat.format(project.downloads)} 次下载
+            </p>
+          </div>
+        </CardContent>
+      </Card>
+      <Button
         onClick={() =>
           void window.api.resourceWebsite(project.id).catch((e) => setWebError(message(e)))
         }
+        variant="ghost"
+        className="w-fit self-start"
       >
         在 {project.source === 'curseforge' ? 'CurseForge' : 'Modrinth'} 查看项目 ↗
-      </button>
-      {webError && <p className="dl-error">{webError}</p>}
-      <p className="dl-description">{project.description}</p>
-      <div className="dl-panel">
-        <h3 className="dl-list-heading">可下载版本{data && <small>{data.length}</small>}</h3>
-        {error ? (
-          <Notice retry={() => setRefresh(refresh + 1)}>{error}</Notice>
-        ) : !data ? (
-          <Notice>正在获取版本文件…</Notice>
-        ) : !data.length ? (
-          <Notice>所选条件下没有可下载版本</Notice>
-        ) : (
-          <>
-            {data.slice(0, limit).map((v) => (
-              <div className="dl-version" key={v.id}>
-                <button
-                  aria-expanded={open === v.id}
-                  className="dl-version-row"
-                  onClick={() => setOpen(open === v.id ? '' : v.id)}
-                >
-                  <span>
-                    <strong>{v.name || v.number}</strong>
-                    <small>
-                      {v.loaders.join(' / ')} ·{' '}
-                      {v.gameVersions.length > 3
-                        ? `${v.gameVersions.slice(0, 3).join('、')} 等 ${v.gameVersions.length} 个游戏版本`
-                        : v.gameVersions.join('、')}
-                    </small>
-                  </span>
-                  <small>{dateLabel(v.published)}</small>
-                  <Glyph name="arrow" size={15} />
-                </button>
-                {open === v.id && (
-                  <ResourceFiles version={v} kind={filters.kind} openProject={setChild} />
-                )}
-              </div>
-            ))}
-            {data.length > limit && (
-              <button className="dl-more" onClick={() => setLimit(limit + 20)}>
-                显示更多版本
-              </button>
-            )}
-          </>
-        )}
-      </div>
+      </Button>
+      {webError && (
+        <Alert role="alert" variant="destructive">
+          <AlertDescription>{webError}</AlertDescription>
+        </Alert>
+      )}
+      <p className="text-sm text-muted-foreground">{project.description}</p>
+      <Card>
+        <CardHeader>
+          <CardTitle>
+            <h3 className="flex items-center gap-2">
+              可下载版本
+              {data && <small className="text-xs text-muted-foreground">{data.length}</small>}
+            </h3>
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="flex min-w-0 flex-col gap-4">
+          {error ? (
+            <Notice retry={() => setRefresh(refresh + 1)}>{error}</Notice>
+          ) : !data ? (
+            <Notice>正在获取版本文件…</Notice>
+          ) : !data.length ? (
+            <Notice>所选条件下没有可下载版本</Notice>
+          ) : (
+            <>
+              <Accordion>
+                {data.slice(0, limit).map((v) => (
+                  <AccordionItem key={v.id} value={v.id}>
+                    <AccordionTrigger>
+                      <span className="grid min-w-0 flex-1 gap-1 text-left">
+                        <strong>{v.name || v.number}</strong>
+                        <small className="text-xs text-muted-foreground">
+                          {v.loaders.join(' / ')} ·{' '}
+                          {v.gameVersions.length > 3
+                            ? `${v.gameVersions.slice(0, 3).join('、')} 等 ${v.gameVersions.length} 个游戏版本`
+                            : v.gameVersions.join('、')}
+                        </small>
+                      </span>
+                      <small className="text-xs text-muted-foreground">
+                        {dateLabel(v.published)}
+                      </small>
+                    </AccordionTrigger>
+                    <AccordionContent>
+                      <ResourceFiles version={v} kind={filters.kind} openProject={setChild} />
+                    </AccordionContent>
+                  </AccordionItem>
+                ))}
+              </Accordion>
+              {data.length > limit && (
+                <Button onClick={() => setLimit(limit + 20)} variant="outline" className="w-full">
+                  显示更多版本
+                </Button>
+              )}
+            </>
+          )}
+        </CardContent>
+      </Card>
     </div>
   )
 }
@@ -596,233 +653,265 @@ function Catalog({
     return <ProjectDetail project={project} filters={filters} back={() => setProject(undefined)} />
   const pages = data?.pages ?? Math.ceil((data?.total ?? 0) / 12)
   return (
-    <div className="dl-stack">
-      <header className="dl-subhead">
+    <div className="flex min-w-0 flex-col gap-4">
+      <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2>{sections[kind]}</h2>
-          <p>Modrinth · CurseForge</p>
+          <h2 className="text-base font-semibold">{sections[kind]}</h2>
+          <p className="text-sm leading-relaxed">Modrinth · CurseForge</p>
         </div>
         {kind === 'modpack' && (
-          <button
-            className="dl-button"
-            onClick={() => void importPack()}
-            disabled={busy || importing}
-          >
-            <Glyph name="modpack" size={16} />
+          <Button onClick={() => void importPack()} disabled={busy || importing} variant="outline">
+            <Layers size={16} aria-hidden="true" />
             {importing ? '正在导入…' : '导入本地整合包'}
-          </button>
+          </Button>
         )}
       </header>
       {importError && (
-        <p className="dl-error" role="alert">
-          {importError}
-        </p>
+        <Alert role="alert" variant="destructive">
+          <AlertDescription>{importError}</AlertDescription>
+        </Alert>
       )}
-      <form
-        className="dl-panel dl-filter-form"
-        onSubmit={(e) => {
-          e.preventDefault()
-          setFilters({ ...fields, page: 1 })
-          setRefresh(refresh + 1)
-        }}
-      >
-        <label className="dl-search">
-          <Glyph name="search" />
-          <input
-            aria-label="资源名称"
-            placeholder={`搜索${sections[kind]}名称`}
-            maxLength={200}
-            value={fields.query}
-            onChange={(e) => setFields({ ...fields, query: e.target.value })}
-          />
-        </label>
-        <input
-          className="dl-input"
-          aria-label="适用游戏版本"
-          placeholder="游戏版本"
-          maxLength={64}
-          value={fields.gameVersion}
-          onChange={(e) => setFields({ ...fields, gameVersion: e.target.value })}
-        />
-        {(kind === 'mod' || kind === 'modpack') && (
-          <select
-            aria-label="模组加载器"
-            value={fields.loader}
-            onChange={(e) => setFields({ ...fields, loader: e.target.value })}
+      <Card>
+        <CardContent>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              setFilters({ ...fields, page: 1 })
+              setRefresh(refresh + 1)
+            }}
+            className="flex flex-wrap items-end gap-2"
           >
-            <option value="">全部加载器</option>
-            {['Fabric', 'Forge', 'NeoForge', 'Quilt'].map((l) => (
-              <option key={l} value={l.toLowerCase()}>
-                {l}
-              </option>
-            ))}
-          </select>
-        )}
-        <select
-          aria-label="资源来源"
-          value={fields.source}
-          onChange={(e) =>
-            setFields({ ...fields, source: e.target.value as CatalogSearch['source'], tag: '' })
-          }
-        >
-          <option value="all">全部来源</option>
-          <option value="modrinth">Modrinth</option>
-          <option value="curseforge">CurseForge</option>
-        </select>
-        <select
-          aria-label="资源标签"
-          value={fields.tag ?? ''}
-          onChange={(e) => setFields({ ...fields, tag: e.target.value })}
-        >
-          <option value="">全部标签</option>
-          {tags.data?.map((t) => (
-            <option key={t.value} value={t.value}>
-              {t.label}
-            </option>
-          ))}
-        </select>
-        <select
-          aria-label="资源排序"
-          value={fields.sort}
-          onChange={(e) => setFields({ ...fields, sort: e.target.value as CatalogSearch['sort'] })}
-        >
-          <option value="downloads">下载量优先</option>
-          <option value="relevance">相关度优先</option>
-          <option value="updated">最近更新</option>
-        </select>
-        <button className="dl-primary" type="submit">
-          搜索
-        </button>
-        <button
-          className="dl-button"
-          type="button"
-          onClick={() =>
-            void window.api.currentResourceFilter().then(
-              (v) => {
-                const next = {
-                  ...fields,
-                  gameVersion: v.gameVersion,
-                  loader: kind === 'mod' || kind === 'modpack' ? v.loader : '',
-                  page: 1
-                }
-                setFields(next)
-                setFilters(next)
-                setImportError('')
-              },
-              (e) => setImportError(message(e))
-            )
-          }
-        >
-          按当前实例筛选
-        </button>
-      </form>
-      <details className="dl-panel dl-key">
-        <summary>资源来源与中文名称</summary>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault()
-            void window.api.setCurseKey(key.trim()).then(
-              () => {
-                setKey('')
-                setKeyMessage('已更新当前会话凭证')
-                setRefresh((n) => n + 1)
-              },
-              (e) => setKeyMessage(message(e))
-            )
-          }}
-        >
-          <label>
-            CurseForge Core API Key
-            <input
-              type="password"
-              value={key}
-              autoComplete="off"
-              placeholder="或设置 MCL_CURSEFORGE_API_KEY"
-              onChange={(e) => setKey(e.target.value)}
+            <InputGroup className="min-w-40 flex-1">
+              <InputGroupAddon>
+                <Search aria-hidden="true" />
+              </InputGroupAddon>
+              <InputGroupInput
+                aria-label="资源名称"
+                placeholder={`搜索${sections[kind]}名称`}
+                maxLength={200}
+                value={fields.query}
+                onChange={(e) => setFields({ ...fields, query: e.target.value })}
+              />
+            </InputGroup>
+            <Input
+              aria-label="适用游戏版本"
+              placeholder="游戏版本"
+              maxLength={64}
+              value={fields.gameVersion}
+              onChange={(e) => setFields({ ...fields, gameVersion: e.target.value })}
+              className="min-w-32 flex-1"
             />
-          </label>
-          <button className="dl-button">应用到本次会话</button>
-        </form>
-        <div className="dl-custom-names">
-          <button
-            className="dl-button"
-            onClick={() =>
-              void window.api.importResourceNames().then(
-                (count) => {
-                  if (count !== null) {
-                    setKeyMessage('已导入 ' + count + ' 个名称')
-                    setRefresh((v) => v + 1)
-                  }
+            {(kind === 'mod' || kind === 'modpack') && (
+              <NativeSelect
+                aria-label="模组加载器"
+                value={fields.loader}
+                onChange={(e) => setFields({ ...fields, loader: e.target.value })}
+                className="max-w-full"
+              >
+                <NativeSelectOption value="">全部加载器</NativeSelectOption>
+                {['Fabric', 'Forge', 'NeoForge', 'Quilt'].map((l) => (
+                  <NativeSelectOption key={l} value={l.toLowerCase()}>
+                    {l}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            )}
+            <NativeSelect
+              aria-label="资源来源"
+              value={fields.source}
+              onChange={(e) =>
+                setFields({ ...fields, source: e.target.value as CatalogSearch['source'], tag: '' })
+              }
+              className="max-w-full"
+            >
+              <NativeSelectOption value="all">全部来源</NativeSelectOption>
+              <NativeSelectOption value="modrinth">Modrinth</NativeSelectOption>
+              <NativeSelectOption value="curseforge">CurseForge</NativeSelectOption>
+            </NativeSelect>
+            <NativeSelect
+              aria-label="资源标签"
+              value={fields.tag ?? ''}
+              onChange={(e) => setFields({ ...fields, tag: e.target.value })}
+              className="max-w-full"
+            >
+              <NativeSelectOption value="">全部标签</NativeSelectOption>
+              {tags.data?.map((t) => (
+                <NativeSelectOption key={t.value} value={t.value}>
+                  {t.label}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+            <NativeSelect
+              aria-label="资源排序"
+              value={fields.sort}
+              onChange={(e) =>
+                setFields({ ...fields, sort: e.target.value as CatalogSearch['sort'] })
+              }
+              className="max-w-full"
+            >
+              <NativeSelectOption value="downloads">下载量优先</NativeSelectOption>
+              <NativeSelectOption value="relevance">相关度优先</NativeSelectOption>
+              <NativeSelectOption value="updated">最近更新</NativeSelectOption>
+            </NativeSelect>
+            <Button type="submit">搜索</Button>
+            <Button
+              type="button"
+              onClick={() =>
+                void window.api.currentResourceFilter().then(
+                  (v) => {
+                    const next = {
+                      ...fields,
+                      gameVersion: v.gameVersion,
+                      loader: kind === 'mod' || kind === 'modpack' ? v.loader : '',
+                      page: 1
+                    }
+                    setFields(next)
+                    setFilters(next)
+                    setImportError('')
+                  },
+                  (e) => setImportError(message(e))
+                )
+              }
+              variant="outline"
+            >
+              按当前实例筛选
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
+      <Collapsible className="min-w-0 rounded-lg border bg-card p-3">
+        <CollapsibleTrigger render={<Button variant="ghost" className="w-full justify-between" />}>
+          资源来源与中文名称
+          <ChevronDown data-icon="inline-end" />
+        </CollapsibleTrigger>
+        <CollapsibleContent className="grid gap-3 pt-3" keepMounted>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              void window.api.setCurseKey(key.trim()).then(
+                () => {
+                  setKey('')
+                  setKeyMessage('已更新当前会话凭证')
+                  setRefresh((n) => n + 1)
                 },
                 (e) => setKeyMessage(message(e))
               )
-            }
+            }}
           >
-            导入中文映射
-          </button>
-          <small>JSON 格式，例如 {'{"钠": "Sodium"}'}。自定义映射优先于内置别名。</small>
-        </div>
-        {keyMessage && <p>{keyMessage}</p>}
-      </details>
+            <FieldGroup>
+              <Field>
+                <FieldLabel htmlFor="downloads-key">CurseForge Core API Key</FieldLabel>
+                <Input
+                  type="password"
+                  value={key}
+                  autoComplete="off"
+                  placeholder="或设置 MCL_CURSEFORGE_API_KEY"
+                  onChange={(e) => setKey(e.target.value)}
+                  id="downloads-key"
+                />
+              </Field>
+              <Button type="submit">应用到本次会话</Button>
+            </FieldGroup>
+          </form>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              onClick={() =>
+                void window.api.importResourceNames().then(
+                  (count) => {
+                    if (count !== null) {
+                      setKeyMessage('已导入 ' + count + ' 个名称')
+                      setRefresh((v) => v + 1)
+                    }
+                  },
+                  (e) => setKeyMessage(message(e))
+                )
+              }
+              variant="outline"
+            >
+              导入中文映射
+            </Button>
+            <small className="text-xs text-muted-foreground">
+              JSON 格式，例如 {'{"钠": "Sodium"}'}。自定义映射优先于内置别名。
+            </small>
+          </div>
+          {keyMessage && <p className="text-sm leading-relaxed">{keyMessage}</p>}
+        </CollapsibleContent>
+      </Collapsible>
       {data?.warning && (
-        <p className="dl-description" role="status">
-          {data.warning}
-        </p>
+        <Alert role="status">
+          <AlertDescription>{data.warning}</AlertDescription>
+        </Alert>
       )}
-      <div className="dl-panel">
-        <h3 className="dl-list-heading">
-          {filters.query ? '搜索结果' : filters.sort === 'downloads' ? '热门资源' : '资源列表'}
-          {data && <small>{data.total.toLocaleString()}</small>}
-        </h3>
-        {error ? (
-          <Notice retry={() => setRefresh(refresh + 1)}>{error}</Notice>
-        ) : !data ? (
-          <Notice>正在获取社区资源…</Notice>
-        ) : !data.projects.length ? (
-          <Notice>
-            <Glyph name="searchEmpty" />
-            没有符合条件的资源
-          </Notice>
-        ) : (
-          <>
-            {data.projects.map((p) => (
-              <button className="dl-project-row" key={p.id} onClick={() => setProject(p)}>
-                <ResourceIcon project={p} kind={kind} />
-                <span className="dl-project">
-                  <strong>{p.title}</strong>
-                  <span>{p.description}</span>
-                  <small>
-                    {p.source === 'curseforge' ? 'CurseForge' : 'Modrinth'} · {p.author} ·{' '}
-                    {countFormat.format(p.downloads)} 次下载
-                  </small>
-                </span>
-                <Glyph name="arrow" size={15} />
-              </button>
-            ))}
-            {pages > 1 && (
-              <div className="dl-pager">
-                <button
-                  className="dl-button"
-                  disabled={filters.page === 1}
-                  onClick={() => setFilters({ ...filters, page: filters.page - 1 })}
+      <Card>
+        <CardHeader>
+          <CardTitle>
+            <h3 className="flex items-center gap-2">
+              {filters.query ? '搜索结果' : filters.sort === 'downloads' ? '热门资源' : '资源列表'}
+              {data && (
+                <small className="text-xs text-muted-foreground">
+                  {data.total.toLocaleString()}
+                </small>
+              )}
+            </h3>
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="flex min-w-0 flex-col gap-4">
+          {error ? (
+            <Notice retry={() => setRefresh(refresh + 1)}>{error}</Notice>
+          ) : !data ? (
+            <Notice>正在获取社区资源…</Notice>
+          ) : !data.projects.length ? (
+            <Notice>
+              <SearchX aria-hidden="true" />
+              没有符合条件的资源
+            </Notice>
+          ) : (
+            <>
+              {data.projects.map((p) => (
+                <Button
+                  key={p.id}
+                  onClick={() => setProject(p)}
+                  variant="ghost"
+                  className="h-auto w-full min-w-0 justify-start gap-3 whitespace-normal py-3 text-left"
                 >
-                  上一页
-                </button>
-                <span>
-                  第 {filters.page} / {pages} 页
-                </span>
-                <button
-                  className="dl-button"
-                  disabled={filters.page >= pages}
-                  onClick={() => setFilters({ ...filters, page: filters.page + 1 })}
-                >
-                  下一页
-                </button>
-              </div>
-            )}
-          </>
-        )}
-      </div>
+                  <ResourceIcon project={p} kind={kind} />
+                  <span className="grid min-w-0 flex-1 gap-1 break-words">
+                    <strong>{p.title}</strong>
+                    <span>{p.description}</span>
+                    <small className="text-xs text-muted-foreground">
+                      {p.source === 'curseforge' ? 'CurseForge' : 'Modrinth'} · {p.author} ·{' '}
+                      {countFormat.format(p.downloads)} 次下载
+                    </small>
+                  </span>
+                  <ChevronRight size={15} aria-hidden="true" />
+                </Button>
+              ))}
+
+              {pages > 1 && (
+                <div className="flex items-center justify-end gap-2">
+                  <Button
+                    disabled={filters.page === 1}
+                    onClick={() => setFilters({ ...filters, page: filters.page - 1 })}
+                    variant="outline"
+                  >
+                    上一页
+                  </Button>
+                  <span>
+                    第 {filters.page} / {pages} 页
+                  </span>
+                  <Button
+                    disabled={filters.page >= pages}
+                    onClick={() => setFilters({ ...filters, page: filters.page + 1 })}
+                    variant="outline"
+                  >
+                    下一页
+                  </Button>
+                </div>
+              )}
+            </>
+          )}
+        </CardContent>
+      </Card>
     </div>
   )
 }
@@ -831,27 +920,36 @@ export default function Downloads(props: DownloadsProps): React.JSX.Element {
   const [local, setLocal] = useState<DownloadSection>('game')
   const section = props.section ?? local
   return (
-    <section className="dl-page" aria-label="下载">
-      <nav className="dl-nav" aria-label="下载分类">
+    <Tabs
+      value={section}
+      onValueChange={(next) => {
+        const key = next as DownloadSection
+        setLocal(key)
+        props.onSectionChange?.(key)
+      }}
+      className="min-w-0 gap-5"
+      aria-label="下载"
+    >
+      <TabsList aria-label="下载分类" className="max-w-full">
         {(Object.keys(sections) as DownloadSection[]).map((key) => (
-          <button
-            aria-current={section === key ? 'page' : undefined}
-            key={key}
-            onClick={() => {
-              setLocal(key)
-              props.onSectionChange?.(key)
-            }}
-          >
-            <Glyph name={key} />
+          <TabsTrigger key={key} value={key}>
+            <ResourceTypeIcon kind={key} />
             {sections[key]}
-          </button>
+          </TabsTrigger>
         ))}
-      </nav>
-      {section === 'game' ? (
-        <Games {...props} />
-      ) : (
-        <Catalog key={section} kind={section} busy={props.busy} onImportPack={props.onImportPack} />
-      )}
-    </section>
+      </TabsList>
+      <TabsContent value={section} className="flex min-w-0 flex-col gap-4">
+        {section === 'game' ? (
+          <Games {...props} />
+        ) : (
+          <Catalog
+            key={section}
+            kind={section}
+            busy={props.busy}
+            onImportPack={props.onImportPack}
+          />
+        )}
+      </TabsContent>
+    </Tabs>
   )
 }

@@ -1,9 +1,23 @@
+import {
+  ItemGroup,
+  Item,
+  ItemMedia,
+  ItemContent,
+  ItemTitle,
+  ItemActions
+} from '@renderer/components/ui/item'
+import { Check, Search, Network } from 'lucide-react'
+import { Button } from '@renderer/components/ui/button'
+import { Field, FieldLabel, FieldGroup } from '@renderer/components/ui/field'
+import { NativeSelect, NativeSelectOption } from '@renderer/components/ui/native-select'
+import { Input } from '@renderer/components/ui/input'
+import { Card, CardContent, CardTitle, CardHeader, CardAction } from '@renderer/components/ui/card'
+import { Alert, AlertDescription } from '@renderer/components/ui/alert'
+import { EmptyDescription } from '@renderer/components/ui/empty'
+import { Badge } from '@renderer/components/ui/badge'
 import { useState } from 'react'
 import type { Server } from '@shared/launcher'
 import type { GamePageProps } from '@renderer/navigation'
-import { PanelIcon } from '@renderer/components/common/Panel'
-import Icon from '@renderer/components/common/Icon'
-import '@renderer/assets/styles/library.css'
 
 function ServerList({
   servers,
@@ -25,50 +39,50 @@ function ServerList({
   onJoin: (server: Server) => void
 }): React.JSX.Element {
   return (
-    <ul className="lib-list">
+    <ItemGroup role="list" className="min-w-0 divide-y">
       {servers.map((server) => (
-        <li className="lib-row" key={server.address}>
-          <span className="lib-version-icon">
-            <Icon name="network" size={22} />
-          </span>
-          <div className="lib-item-copy">
-            <strong>{server.name}</strong>
-            <code>{server.address}</code>
-          </div>
-          <div className="lib-tools">
+        <Item role="listitem" key={server.address} className="py-3">
+          <ItemMedia className="size-10 rounded-md bg-muted">
+            <Network size={22} aria-hidden="true" />
+          </ItemMedia>
+          <ItemContent className="min-w-0 break-words">
+            <ItemTitle>{server.name}</ItemTitle>
+            <code className="break-all font-mono text-xs">{server.address}</code>
+          </ItemContent>
+          <ItemActions className="flex-wrap">
             {local ? (
               saved.some((s) => s.address === server.address) ? (
-                <span className="lib-active-label">
-                  <PanelIcon name="check" size={13} />
+                <Badge variant="secondary">
+                  <Check size={13} aria-hidden="true" />
                   已收藏
-                </span>
+                </Badge>
               ) : (
-                <button className="prefs-button" disabled={busy} onClick={() => onSave(server)}>
+                <Button disabled={busy} onClick={() => onSave(server)} variant="outline">
                   收藏
-                </button>
+                </Button>
               )
             ) : (
-              <button
-                className="prefs-link lib-forget"
+              <Button
                 disabled={busy}
                 onClick={() => onForget(server)}
                 aria-label={'移除 ' + server.name}
+                variant="destructive"
               >
                 移除
-              </button>
+              </Button>
             )}
-            <button
-              className="prefs-button"
+            <Button
               disabled={busy || !canJoin}
               title={canJoin ? '使用所选实例启动并加入服务器' : '请先选择游戏实例'}
               onClick={() => onJoin(server)}
+              variant="outline"
             >
               加入
-            </button>
-          </div>
-        </li>
+            </Button>
+          </ItemActions>
+        </Item>
       ))}
-    </ul>
+    </ItemGroup>
   )
 }
 
@@ -130,143 +144,168 @@ export default function Multiplayer({
   }
 
   return (
-    <section className="prefs-page lib-page lib-multiplayer" aria-label="多人联机">
-      <div className="lib-connection-context">
+    <section aria-label="多人联机" className="flex min-w-0 flex-col gap-4">
+      <div className="flex flex-col gap-3">
         {available.length ? (
-          <label className="lib-instance-picker">
-            联机使用的实例
-            <select
+          <Field>
+            <FieldLabel htmlFor="multiplayer-state-selected">联机使用的实例</FieldLabel>
+            <NativeSelect
               value={state.selected}
               disabled={busy}
               onChange={(event) =>
                 void run('select', () => window.api.selectVersion(event.target.value))
               }
+              id="multiplayer-state-selected"
+              className="max-w-full"
             >
               {available.map((v) => (
-                <option key={v.id} value={v.id}>
+                <NativeSelectOption key={v.id} value={v.id}>
                   {v.id}
-                </option>
+                </NativeSelectOption>
               ))}
-            </select>
-          </label>
+            </NativeSelect>
+          </Field>
         ) : (
-          <div className="lib-section-head">
-            <div className="lib-item-copy">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="grid min-w-0 flex-1 gap-1 break-words">
               <strong>联机需要一个本地实例</strong>
-              <small>安装与服务器版本相符的游戏后即可加入。</small>
+              <small className="text-xs text-muted-foreground">
+                安装与服务器版本相符的游戏后即可加入。
+              </small>
             </div>
-            <button className="prefs-button" onClick={onDownloads}>
+            <Button onClick={onDownloads} variant="outline">
               安装游戏
-            </button>
+            </Button>
           </div>
         )}
       </div>
-      <section className="prefs-card lib-card">
-        <div className="lib-section-head">
-          <h2>添加服务器</h2>
-        </div>
-        <form
-          className="lib-server-form"
-          onSubmit={(event) => {
-            event.preventDefault()
-            saveNew()
-          }}
-        >
-          <label>
-            服务器名称
-            <input
-              value={name}
-              maxLength={80}
-              placeholder="自定义名称（可选）"
-              onChange={(event) => setName(event.target.value)}
-            />
-          </label>
-          <label>
-            服务器地址
-            <input
-              value={address}
-              maxLength={259}
-              required
-              placeholder="play.example.com:25565"
-              autoCapitalize="off"
-              autoCorrect="off"
-              spellCheck={false}
-              onChange={(event) => setAddress(event.target.value)}
-            />
-          </label>
-          <div className="lib-tools">
-            <button
-              type="button"
-              className="prefs-button"
-              disabled={busy || !address.trim() || !canJoin}
-              onClick={() => listActions.onJoin({ name, address: address.trim() })}
-            >
-              直接加入
-            </button>
-            <button
-              type="submit"
-              className="prefs-button lib-primary"
-              disabled={busy || !address.trim()}
-            >
-              保存服务器
-            </button>
-          </div>
-        </form>
-      </section>
-      {outcome.text && (
-        <p
-          className={'prefs-feedback' + (outcome.error ? ' error' : '')}
-          role={outcome.error ? 'alert' : 'status'}
-        >
-          {outcome.text}
-        </p>
-      )}
-      <section className="prefs-card lib-card">
-        <div className="lib-section-head">
-          <h2>
-            我的服务器 <span className="lib-count">{state.servers.length}</span>
-          </h2>
-        </div>
-        {state.servers.length ? (
-          <ServerList servers={state.servers} {...listActions} />
-        ) : (
-          <p className="lib-message">还没有保存的服务器。填写地址保存后，可在这里快速加入。</p>
-        )}
-      </section>
-      <section className="prefs-card lib-card">
-        <div className="lib-section-head">
-          <div>
-            <h2>局域网世界</h2>
-            <p className="lib-hint">发现同一局域网中已开放的 Minecraft Java 版世界。</p>
-          </div>
-          <button
-            className="prefs-button"
-            disabled={busy}
-            onClick={() =>
-              void run('discover', async () => {
-                setDiscoveries(null)
-                setDiscoveries(await window.api.discoverLan())
-              })
-            }
+      <Card>
+        <CardHeader>
+          <CardTitle>
+            <h2>添加服务器</h2>
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="flex min-w-0 flex-col gap-4">
+          <form
+            onSubmit={(event) => {
+              event.preventDefault()
+              saveNew()
+            }}
           >
-            <PanelIcon name="search" size={14} />
-            {pending === 'discover' ? '正在搜索…' : discoveries === null ? '搜索世界' : '重新搜索'}
-          </button>
-        </div>
-        {pending === 'discover' && (
-          <p className="lib-message" role="status">
-            正在监听局域网广播…
-          </p>
-        )}
-        {discoveries &&
-          (discoveries.length ? (
-            <ServerList servers={discoveries} local {...listActions} />
+            <FieldGroup className="grid items-end gap-3 lg:grid-cols-[1fr_1fr_auto]">
+              <Field>
+                <FieldLabel htmlFor="multiplayer-name">服务器名称</FieldLabel>
+                <Input
+                  value={name}
+                  maxLength={80}
+                  placeholder="自定义名称（可选）"
+                  onChange={(event) => setName(event.target.value)}
+                  id="multiplayer-name"
+                />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="multiplayer-address">服务器地址</FieldLabel>
+                <Input
+                  value={address}
+                  maxLength={259}
+                  required
+                  placeholder="play.example.com:25565"
+                  autoCapitalize="off"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  onChange={(event) => setAddress(event.target.value)}
+                  id="multiplayer-address"
+                />
+              </Field>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  disabled={busy || !address.trim() || !canJoin}
+                  onClick={() => listActions.onJoin({ name, address: address.trim() })}
+                  variant="outline"
+                >
+                  直接加入
+                </Button>
+                <Button type="submit" disabled={busy || !address.trim()}>
+                  保存服务器
+                </Button>
+              </div>
+            </FieldGroup>
+          </form>
+        </CardContent>
+      </Card>
+      {outcome.text && (
+        <Alert
+          role={outcome.error ? 'alert' : 'status'}
+          variant={outcome.error ? 'destructive' : 'default'}
+        >
+          <AlertDescription>{outcome.text}</AlertDescription>
+        </Alert>
+      )}
+      <Card>
+        <CardHeader>
+          <CardTitle>
+            <h2>
+              我的服务器 <Badge variant="secondary">{state.servers.length}</Badge>
+            </h2>
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="flex min-w-0 flex-col gap-4">
+          {state.servers.length ? (
+            <ServerList servers={state.servers} {...listActions} />
           ) : (
-            <p className="lib-message" role="status">
-              未发现局域网世界。请确认主机已在游戏内向局域网开放，并与此设备连接同一网络。
-            </p>
-          ))}
-      </section>
+            <EmptyDescription className="py-3">
+              还没有保存的服务器。填写地址保存后，可在这里快速加入。
+            </EmptyDescription>
+          )}
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>
+            <h2>局域网世界</h2>
+          </CardTitle>
+          <p className="text-sm text-muted-foreground">
+            发现同一局域网中已开放的 Minecraft Java 版世界。
+          </p>
+          <CardAction>
+            <Button
+              disabled={busy}
+              onClick={() =>
+                void run('discover', async () => {
+                  setDiscoveries(null)
+                  setDiscoveries(await window.api.discoverLan())
+                })
+              }
+              variant="outline"
+            >
+              <Search size={14} aria-hidden="true" />
+              {pending === 'discover'
+                ? '正在搜索…'
+                : discoveries === null
+                  ? '搜索世界'
+                  : '重新搜索'}
+            </Button>
+          </CardAction>
+        </CardHeader>
+        <CardContent className="flex min-w-0 flex-col gap-4">
+          {pending === 'discover' && (
+            <Alert role="status">
+              <AlertDescription>正在监听局域网广播…</AlertDescription>
+            </Alert>
+          )}
+          {discoveries &&
+            (discoveries.length ? (
+              <ServerList servers={discoveries} local {...listActions} />
+            ) : (
+              <Alert role="status">
+                <AlertDescription>
+                  未发现局域网世界。请确认主机已在游戏内向局域网开放，并与此设备连接同一网络。
+                </AlertDescription>
+              </Alert>
+            ))}
+        </CardContent>
+      </Card>
     </section>
   )
 }

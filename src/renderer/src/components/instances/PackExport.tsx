@@ -1,20 +1,32 @@
+import { ChevronDown } from 'lucide-react'
+import { Button } from '@renderer/components/ui/button'
+import { Field, FieldLabel, FieldSet } from '@renderer/components/ui/field'
+import { Input } from '@renderer/components/ui/input'
+import { Checkbox } from '@renderer/components/ui/checkbox'
+import { Card, CardContent } from '@renderer/components/ui/card'
+import { Alert, AlertDescription } from '@renderer/components/ui/alert'
+import {
+  Collapsible,
+  CollapsibleTrigger,
+  CollapsibleContent
+} from '@renderer/components/ui/collapsible'
 import { useEffect, useState } from 'react'
-import '@renderer/assets/styles/resources.css'
 import type { PackExportOptions, PackExportItem } from '@shared/catalog'
 export default function PackExport({ versionId }: { versionId: string }): React.JSX.Element {
   const [open, setOpen] = useState(false)
   return (
-    <section className="prefs-card">
-      <button
-        className="prefs-button"
-        disabled={!versionId}
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-      >
-        {open ? '收起导出选项' : '导出整合包'}
-      </button>
-      {open && <Editor key={versionId} id={versionId} />}
-    </section>
+    <Card>
+      <CardContent className="flex min-w-0 flex-col gap-4">
+        <Collapsible open={open} onOpenChange={setOpen} disabled={!versionId}>
+          <CollapsibleTrigger render={<Button variant="outline" />}>
+            {open ? '收起导出选项' : '导出整合包'}
+          </CollapsibleTrigger>
+          <CollapsibleContent className="pt-4">
+            <Editor key={versionId} id={versionId} />
+          </CollapsibleContent>
+        </Collapsible>
+      </CardContent>
+    </Card>
   )
 }
 function Editor({ id }: { id: string }): React.JSX.Element {
@@ -87,96 +99,114 @@ function Editor({ id }: { id: string }): React.JSX.Element {
     }
   }
   return (
-    <fieldset disabled={busy || !items} className="pack-export">
-      <small>导出范围包括游戏配置、模组、资源包和勾选的存档。OptiFine 安装器不随包分发。</small>
-      {shared && <p>此实例与其他实例共用游戏目录，请勾选本次要导出的文件。</p>}
-      <div className="pack-fields">
-        <label>
-          整合包名称
-          <input
+    <FieldSet disabled={busy || !items} className="flex min-w-0 flex-col gap-4">
+      <small className="text-xs text-muted-foreground">
+        导出范围包括游戏配置、模组、资源包和勾选的存档。OptiFine 安装器不随包分发。
+      </small>
+      {shared && (
+        <p className="text-sm leading-relaxed">
+          此实例与其他实例共用游戏目录，请勾选本次要导出的文件。
+        </p>
+      )}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field>
+          <FieldLabel htmlFor="pack-export-options-name">整合包名称</FieldLabel>
+          <Input
             value={options.name}
             maxLength={100}
             onChange={(e) => setOptions({ ...options, name: e.target.value })}
+            id="pack-export-options-name"
           />
-        </label>
-        <label>
-          版本
-          <input
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="pack-export-options-version">版本</FieldLabel>
+          <Input
             value={options.version}
             maxLength={80}
             onChange={(e) => setOptions({ ...options, version: e.target.value })}
+            id="pack-export-options-version"
           />
-        </label>
+        </Field>
       </div>
-      <label>
-        简介
-        <input
+      <Field>
+        <FieldLabel htmlFor="pack-export-options-summary">简介</FieldLabel>
+        <Input
           value={options.summary}
           onChange={(e) => setOptions({ ...options, summary: e.target.value })}
+          id="pack-export-options-summary"
         />
-      </label>
-      <label>
-        <input
-          type="checkbox"
+      </Field>
+      <FieldLabel className="w-fit font-normal">
+        <Checkbox
+          disabled={busy || !items}
           checked={options.bundle}
-          onChange={(e) => setOptions({ ...options, bundle: e.target.checked })}
+          onCheckedChange={(checked) => setOptions({ ...options, bundle: checked })}
         />
         打包本地资源文件（关闭时从 Modrinth 匹配下载信息）
-      </label>
-      <input
+      </FieldLabel>
+      <Input
         type="search"
         placeholder="筛选要包含的文件"
         value={query}
         onChange={(e) => setQuery(e.target.value)}
+        aria-label="筛选要包含的文件"
       />
-      <div className="pack-files">
+      <div className="grid max-h-80 gap-2 overflow-auto">
         {[...groups].map(([group, files]) => (
-          <details key={group}>
-            <summary>
+          <Collapsible key={group} className="min-w-0 rounded-lg border bg-card p-3">
+            <CollapsibleTrigger
+              render={<Button variant="ghost" className="w-full justify-between" />}
+            >
               {group} · {files.length} 项
-            </summary>
-            <label>
-              <input
-                type="checkbox"
-                checked={files.every((f) => selected.has(f.path))}
-                onChange={(e) =>
-                  select(
-                    files.map((f) => f.path),
-                    e.target.checked
-                  )
-                }
-              />
-              选择此组
-            </label>
-            {files.map((f) => (
-              <label key={f.path}>
-                <input
-                  type="checkbox"
-                  checked={selected.has(f.path)}
-                  onChange={(e) => select([f.path], e.target.checked)}
+              <ChevronDown data-icon="inline-end" />
+            </CollapsibleTrigger>
+            <CollapsibleContent className="grid gap-3 pt-3" keepMounted>
+              <FieldLabel className="w-fit font-normal">
+                <Checkbox
+                  disabled={busy || !items}
+                  checked={files.every((f) => selected.has(f.path))}
+                  onCheckedChange={(checked) =>
+                    select(
+                      files.map((f) => f.path),
+                      checked
+                    )
+                  }
                 />
-                {f.path}
-              </label>
-            ))}
-          </details>
+                选择此组
+              </FieldLabel>
+              {files.map((f) => (
+                <FieldLabel key={f.path} className="w-fit font-normal">
+                  <Checkbox
+                    disabled={busy || !items}
+                    checked={selected.has(f.path)}
+                    onCheckedChange={(checked) => select([f.path], checked)}
+                  />
+                  {f.path}
+                </FieldLabel>
+              ))}
+            </CollapsibleContent>
+          </Collapsible>
         ))}
       </div>
-      <div className="lib-tools">
-        <button className="prefs-button" onClick={() => void run('load')}>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button onClick={() => void run('load')} variant="outline">
           读取配置
-        </button>
-        <button className="prefs-button" onClick={() => void run('save')}>
+        </Button>
+        <Button onClick={() => void run('save')} variant="outline">
           保存配置
-        </button>
-        <button
-          className="prefs-button lib-primary"
+        </Button>
+        <Button
           disabled={!options.name.trim() || !options.version.trim()}
           onClick={() => void run('export')}
         >
           {busy ? '处理中…' : '导出 .mrpack'}
-        </button>
+        </Button>
       </div>
-      <p role="status">{status || (items ? `已选 ${selected.size} 个文件` : '正在读取实例…')}</p>
-    </fieldset>
+      <Alert role="status">
+        <AlertDescription>
+          {status || (items ? `已选 ${selected.size} 个文件` : '正在读取实例…')}
+        </AlertDescription>
+      </Alert>
+    </FieldSet>
   )
 }

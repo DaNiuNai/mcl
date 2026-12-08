@@ -1,6 +1,18 @@
+import { ChevronDown } from 'lucide-react'
+import { Button } from '@renderer/components/ui/button'
+import { Field, FieldLabel, FieldDescription } from '@renderer/components/ui/field'
+import { NativeSelect, NativeSelectOption } from '@renderer/components/ui/native-select'
+import { Input } from '@renderer/components/ui/input'
+import { Checkbox } from '@renderer/components/ui/checkbox'
+import { Card, CardContent } from '@renderer/components/ui/card'
+import { Alert, AlertDescription } from '@renderer/components/ui/alert'
+import {
+  Collapsible,
+  CollapsibleTrigger,
+  CollapsibleContent
+} from '@renderer/components/ui/collapsible'
 import { useEffect, useState } from 'react'
 import type { LaunchFormData, LaunchOverrides, IsolationPolicy } from '@shared/instances'
-import '@renderer/assets/styles/library.css'
 
 const policies: Record<IsolationPolicy, string> = {
   global: '使用全局隔离开关',
@@ -196,165 +208,185 @@ export default function LaunchPreferences({
   }
   if (!form)
     return (
-      <div className="prefs-card" role="status">
-        {message || '正在读取启动设置…'}
-      </div>
+      <Card role="status">
+        <CardContent className="flex min-w-0 flex-col gap-4">
+          {message || '正在读取启动设置…'}
+        </CardContent>
+      </Card>
     )
   const effective = { ...form.inherited, ...form.values }
   return (
-    <form className="launch-form" onSubmit={(e) => void save(e)}>
+    <form onSubmit={(e) => void save(e)} className="grid gap-4">
       {!id && (
-        <label className="lib-instance-picker">
-          新实例的默认隔离策略
-          <select
+        <Field>
+          <FieldLabel htmlFor="launch-preferences-form-isolation-policy">
+            新实例的默认隔离策略
+          </FieldLabel>
+          <NativeSelect
             value={form.isolationPolicy}
             onChange={(e) => {
               setDirty(true)
               setForm({ ...form, isolationPolicy: e.target.value as IsolationPolicy })
             }}
+            id="launch-preferences-form-isolation-policy"
+            className="max-w-full"
           >
             {Object.entries(policies).map(([k, v]) => (
-              <option key={k} value={k}>
+              <NativeSelectOption key={k} value={k}>
                 {v}
-              </option>
+              </NativeSelectOption>
             ))}
-          </select>
-        </label>
+          </NativeSelect>
+        </Field>
       )}
       {groups.map((group, index) => (
-        <details className="prefs-card launch-group" key={group.title} open={index === 0}>
-          <summary>{group.title}</summary>
-          {group.fields
-            .filter(
-              (f) =>
-                !(!id && ['isolated', 'javaPath', 'memoryMb'].includes(f.key)) &&
-                (!['width', 'height'].includes(f.key) || effective.windowMode === 'custom') &&
-                (f.key !== 'authServer' || ['nide', 'authlib'].includes(effective.loginMode || ''))
-            )
-            .map((f) => {
-              const inherited = id !== '' && form.values[f.key] === undefined
-              const value = effective[f.key] ?? f.fallback ?? ''
-              const fieldId = 'launch-setting-' + f.key
-              return (
-                <div className="launch-field" key={f.key}>
-                  <div className="launch-field-head">
-                    <label htmlFor={fieldId}>{f.label}</label>
-                    {id && (
-                      <label className="lib-inherit">
-                        <input
-                          type="checkbox"
-                          checked={!inherited}
-                          onChange={(e) =>
-                            edit(
-                              f.key,
-                              e.target.checked
-                                ? f.number
-                                  ? Number(value) || f.number[0]
-                                  : value
-                                : undefined
-                            )
-                          }
-                        />
-                        单独设置
-                      </label>
-                    )}
-                  </div>
-                  {f.key === 'javaPath' ? (
-                    <div className="lib-tools">
-                      <code>{value || '自动检测'}</code>
-                      <button
-                        className="prefs-button"
-                        type="button"
-                        disabled={inherited || busy}
-                        onClick={async () => {
-                          try {
-                            const path = await window.api.pickJava()
-                            if (path) edit(f.key, path)
-                          } catch (e) {
-                            setMessage((e as Error).message)
-                          }
-                        }}
-                      >
-                        浏览
-                      </button>
-                      <button
-                        className="prefs-link"
-                        type="button"
-                        disabled={inherited || busy}
-                        onClick={() => edit(f.key, '')}
-                      >
-                        自动检测
-                      </button>
-                    </div>
-                  ) : f.choices ? (
-                    <select
-                      id={fieldId}
-                      value={String(value)}
-                      disabled={inherited || busy}
-                      onChange={(e) => edit(f.key, e.target.value)}
-                    >
-                      {f.choices.map(([k, v]) => (
-                        <option value={k} key={k}>
-                          {v}
-                        </option>
-                      ))}
-                    </select>
-                  ) : f.boolean ? (
-                    <input
-                      id={fieldId}
-                      type="checkbox"
-                      disabled={inherited || busy}
-                      checked={Boolean(value)}
-                      onChange={(e) => edit(f.key, e.target.checked)}
-                    />
-                  ) : (
-                    <input
-                      id={fieldId}
-                      type={f.number ? 'number' : 'text'}
-                      min={f.number?.[0]}
-                      max={f.number?.[1]}
-                      disabled={inherited || busy}
-                      value={String(value)}
-                      onChange={(e) =>
-                        edit(
-                          f.key,
-                          f.number
-                            ? e.target.value
-                              ? Number(e.target.value)
-                              : undefined
-                            : e.target.value
-                        )
-                      }
-                    />
-                  )}
-                  {f.hint && <small>{f.hint}</small>}
-                </div>
+        <Collapsible
+          key={group.title}
+          defaultOpen={index === 0}
+          className="min-w-0 rounded-lg border bg-card p-3"
+        >
+          <CollapsibleTrigger
+            render={<Button variant="ghost" className="w-full justify-between" />}
+          >
+            {group.title}
+            <ChevronDown data-icon="inline-end" />
+          </CollapsibleTrigger>
+          <CollapsibleContent className="grid gap-3 pt-3" keepMounted>
+            {group.fields
+              .filter(
+                (f) =>
+                  !(!id && ['isolated', 'javaPath', 'memoryMb'].includes(f.key)) &&
+                  (!['width', 'height'].includes(f.key) || effective.windowMode === 'custom') &&
+                  (f.key !== 'authServer' ||
+                    ['nide', 'authlib'].includes(effective.loginMode || ''))
               )
-            })}
-        </details>
+              .map((f) => {
+                const inherited = id !== '' && form.values[f.key] === undefined
+                const value = effective[f.key] ?? f.fallback ?? ''
+                const fieldId = 'launch-setting-' + f.key
+                return (
+                  <Field key={f.key}>
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <FieldLabel htmlFor={fieldId}>{f.label}</FieldLabel>
+                      {id && (
+                        <FieldLabel className="w-fit font-normal">
+                          <Checkbox
+                            checked={!inherited}
+                            onCheckedChange={(checked) =>
+                              edit(
+                                f.key,
+                                checked
+                                  ? f.number
+                                    ? Number(value) || f.number[0]
+                                    : value
+                                  : undefined
+                              )
+                            }
+                          />
+                          单独设置
+                        </FieldLabel>
+                      )}
+                    </div>
+                    {f.key === 'javaPath' ? (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <code className="break-all font-mono text-xs">{value || '自动检测'}</code>
+                        <Button
+                          type="button"
+                          disabled={inherited || busy}
+                          id={fieldId}
+                          onClick={async () => {
+                            try {
+                              const path = await window.api.pickJava()
+                              if (path) edit(f.key, path)
+                            } catch (e) {
+                              setMessage((e as Error).message)
+                            }
+                          }}
+                          variant="outline"
+                        >
+                          浏览
+                        </Button>
+                        <Button
+                          type="button"
+                          disabled={inherited || busy}
+                          onClick={() => edit(f.key, '')}
+                          variant="ghost"
+                        >
+                          自动检测
+                        </Button>
+                      </div>
+                    ) : f.choices ? (
+                      <NativeSelect
+                        id={fieldId}
+                        value={String(value)}
+                        disabled={inherited || busy}
+                        onChange={(e) => edit(f.key, e.target.value)}
+                        className="max-w-full"
+                      >
+                        {f.choices.map(([k, v]) => (
+                          <NativeSelectOption value={k} key={k}>
+                            {v}
+                          </NativeSelectOption>
+                        ))}
+                      </NativeSelect>
+                    ) : f.boolean ? (
+                      <div>
+                        <Checkbox
+                          id={fieldId}
+                          disabled={inherited || busy}
+                          checked={Boolean(value)}
+                          onCheckedChange={(checked) => edit(f.key, checked)}
+                        />
+                      </div>
+                    ) : (
+                      <Input
+                        id={fieldId}
+                        type={f.number ? 'number' : 'text'}
+                        min={f.number?.[0]}
+                        max={f.number?.[1]}
+                        disabled={inherited || busy}
+                        value={String(value)}
+                        onChange={(e) =>
+                          edit(
+                            f.key,
+                            f.number
+                              ? e.target.value
+                                ? Number(e.target.value)
+                                : undefined
+                              : e.target.value
+                          )
+                        }
+                      />
+                    )}
+                    {f.hint && <FieldDescription>{f.hint}</FieldDescription>}
+                  </Field>
+                )
+              })}
+          </CollapsibleContent>
+        </Collapsible>
       ))}
-      <div className="lib-section-head">
-        <button className="prefs-button lib-primary" type="submit" disabled={busy || !dirty}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Button type="submit" disabled={busy || !dirty}>
           {busy ? '保存中…' : '保存启动设置'}
-        </button>
+        </Button>
         {id && (
-          <button
-            className="prefs-link"
+          <Button
             type="button"
             disabled={busy}
             onClick={() => {
               setForm({ ...form, values: {} })
               setDirty(true)
             }}
+            variant="ghost"
           >
             全部跟随全局
-          </button>
+          </Button>
         )}
       </div>
       {message && (
-        <p role="status" className="prefs-feedback">
-          {message}
-        </p>
+        <Alert role="status">
+          <AlertDescription>{message}</AlertDescription>
+        </Alert>
       )}
     </form>
   )

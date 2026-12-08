@@ -1,10 +1,39 @@
+import { CodeBlockContent, CodeBlock } from '@renderer/components/ui/code-block'
+import {
+  Accordion,
+  AccordionItem,
+  AccordionTrigger,
+  AccordionContent
+} from '@renderer/components/ui/accordion'
+import {
+  Cpu,
+  FolderOpen,
+  BookOpen,
+  Calculator,
+  Terminal,
+  Heart,
+  Info,
+  RefreshCw,
+  Copy,
+  ExternalLink,
+  Search
+} from 'lucide-react'
+import { Button } from '@renderer/components/ui/button'
+import { Field, FieldLabel } from '@renderer/components/ui/field'
+import { NativeSelect, NativeSelectOption } from '@renderer/components/ui/native-select'
+import { Input } from '@renderer/components/ui/input'
+import { InputGroup, InputGroupAddon, InputGroupInput } from '@renderer/components/ui/input-group'
+import { Alert, AlertDescription } from '@renderer/components/ui/alert'
+import { EmptyDescription } from '@renderer/components/ui/empty'
+import { Badge } from '@renderer/components/ui/badge'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@renderer/components/ui/tabs'
 import Toolbox from './Toolbox'
 import Updater from './Updater'
 import Diagnostics from './Diagnostics'
 import type { HelpArticle } from '@shared/desktop'
 import { useEffect, useState } from 'react'
 import GameConsole from './GameConsole'
-import { PanelCard, PanelIcon } from '@renderer/components/common/Panel'
+import { PanelCard } from '@renderer/components/common/Panel'
 
 interface MoreProps {
   initialDiagnostic?: boolean
@@ -68,7 +97,6 @@ type MoreTab = (typeof tabs)[number]['id']
 
 function HelpCenter(): React.JSX.Element {
   const [query, setQuery] = useState('')
-  const [expanded, setExpanded] = useState('')
   const [extra, setExtra] = useState<HelpArticle[]>([]),
     [category, setCategory] = useState(''),
     [msg, setMsg] = useState(''),
@@ -88,58 +116,62 @@ function HelpCenter(): React.JSX.Element {
   )
 
   return (
-    <PanelCard icon="book" title="常见问题">
-      <label className="prefs-search">
-        <PanelIcon name="search" size={16} />
-        <input
+    <PanelCard icon={BookOpen} title="常见问题">
+      <InputGroup className="min-w-40 flex-1">
+        <InputGroupAddon>
+          <Search size={16} aria-hidden="true" />
+        </InputGroupAddon>
+        <InputGroupInput
           type="search"
           value={query}
           placeholder="搜索版本、Java、存档…"
           aria-label="搜索帮助文章"
           onChange={(event) => setQuery(event.target.value)}
         />
-      </label>
-      <div className="extras-row">
-        <select
+      </InputGroup>
+      <div className="flex flex-wrap items-center gap-2">
+        <NativeSelect
           aria-label="帮助分类"
           value={category}
           onChange={(e) => setCategory(e.target.value)}
+          className="max-w-full"
         >
-          <option value="">全部分类</option>
+          <NativeSelectOption value="">全部分类</NativeSelectOption>
           {[...new Set(all.map((a) => a.category))].map((c) => (
-            <option key={c}>{c}</option>
+            <NativeSelectOption key={c}>{c}</NativeSelectOption>
           ))}
-        </select>
-        <button onClick={() => void window.api.openHelp().catch((e) => setMsg(String(e)))}>
+        </NativeSelect>
+        <Button
+          onClick={() => void window.api.openHelp().catch((e) => setMsg(String(e)))}
+          variant="outline"
+        >
           打开自定义帮助目录
-        </button>
-        <button onClick={() => setRev(rev + 1)}>重新加载</button>
+        </Button>
+        <Button onClick={() => setRev(rev + 1)} variant="outline">
+          重新加载
+        </Button>
       </div>
-      <small>可在帮助目录添加 Markdown 文章，或含 title、category、text 字段的 JSON 文件。</small>
-      {msg && <p>{msg}</p>}
-      <div className="prefs-articles">
-        {articles.map((article, index) => (
-          <article key={article.title + ':' + index} className="prefs-article">
-            <h3>
-              <button
-                aria-expanded={expanded === article.title}
-                aria-controls={'mcl-faq-' + index}
-                onClick={() => setExpanded(expanded === article.title ? '' : article.title)}
-              >
-                <span>{article.title}</span>
-                <span className="prefs-article-category">{article.category}</span>
-                <span className="prefs-chevron" aria-hidden="true" />
-              </button>
-            </h3>
-            <p id={'mcl-faq-' + index} hidden={expanded !== article.title}>
-              {article.text}
-            </p>
-          </article>
-        ))}
-        {articles.length === 0 && (
-          <p className="prefs-empty">没有找到相关问题。试试“版本”、“内存”或“日志”。</p>
-        )}
-      </div>
+      <small className="text-xs text-muted-foreground">
+        可在帮助目录添加 Markdown 文章，或含 title、category、text 字段的 JSON 文件。
+      </small>
+      {msg && <p className="text-sm leading-relaxed">{msg}</p>}
+      {articles.length ? (
+        <Accordion>
+          {articles.map((article, index) => (
+            <AccordionItem value={article.title + ':' + index} key={article.title + ':' + index}>
+              <AccordionTrigger>
+                <span className="flex flex-1 items-center gap-2 text-left">
+                  {article.title}
+                  <Badge variant="secondary">{article.category}</Badge>
+                </span>
+              </AccordionTrigger>
+              <AccordionContent className="whitespace-pre-line">{article.text}</AccordionContent>
+            </AccordionItem>
+          ))}
+        </Accordion>
+      ) : (
+        <EmptyDescription>没有找到相关问题。试试“版本”、“内存”或“日志”。</EmptyDescription>
+      )}
     </PanelCard>
   )
 }
@@ -153,40 +185,47 @@ function DimensionCalculator(): React.JSX.Element {
   )
   const scale = fromOverworld ? 1 / 8 : 8
   return (
-    <PanelCard icon="filter" title="传送门坐标换算">
-      <div className="prefs-coords-grid">
-        <label>
-          换算方向
-          <select
+    <PanelCard icon={Calculator} title="传送门坐标换算">
+      <div className="grid gap-3 sm:grid-cols-[1.4fr_1fr_1fr]">
+        <Field>
+          <FieldLabel htmlFor="more-from-overworld">换算方向</FieldLabel>
+          <NativeSelect
             value={fromOverworld ? 'overworld' : 'nether'}
             onChange={(event) => setFromOverworld(event.target.value === 'overworld')}
+            id="more-from-overworld"
+            className="max-w-full"
           >
-            <option value="overworld">主世界 → 下界</option>
-            <option value="nether">下界 → 主世界</option>
-          </select>
-        </label>
-        <label>
-          X 坐标
-          <input
+            <NativeSelectOption value="overworld">主世界 → 下界</NativeSelectOption>
+            <NativeSelectOption value="nether">下界 → 主世界</NativeSelectOption>
+          </NativeSelect>
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="more-x">X 坐标</FieldLabel>
+          <Input
             type="number"
             step="any"
             value={x}
             onChange={(event) => setX(event.target.value)}
             placeholder="0"
+            id="more-x"
           />
-        </label>
-        <label>
-          Z 坐标
-          <input
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="more-z">Z 坐标</FieldLabel>
+          <Input
             type="number"
             step="any"
             value={z}
             onChange={(event) => setZ(event.target.value)}
             placeholder="0"
+            id="more-z"
           />
-        </label>
+        </Field>
       </div>
-      <div className="prefs-conversion" aria-live="polite">
+      <div
+        aria-live="polite"
+        className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-muted p-3"
+      >
         <span>{fromOverworld ? '下界' : '主世界'}方块坐标</span>
         <output>
           {inputsValid
@@ -210,7 +249,7 @@ function EnvironmentInfo(): React.JSX.Element {
         ? 'Linux'
         : navigator.platform
   return (
-    <dl className="prefs-description-list">
+    <dl className="grid gap-2 [&>div]:flex [&>div]:items-center [&>div]:justify-between [&_dt]:text-muted-foreground">
       <div>
         <dt>操作系统</dt>
         <dd>{os}</dd>
@@ -271,174 +310,204 @@ export default function More({
   }
 
   return (
-    <section className="prefs-page" aria-label="更多">
-      <nav className="prefs-tabs" aria-label="更多功能分类">
+    <Tabs
+      value={tab}
+      onValueChange={(next) => switchTab(next as typeof tab)}
+      className="min-w-0 gap-5"
+      aria-label="更多"
+    >
+      <TabsList aria-label="更多功能分类" className="max-w-full">
         {tabs.map((item) => (
-          <button
-            key={item.id}
-            aria-current={tab === item.id ? 'page' : undefined}
-            onClick={() => switchTab(item.id)}
-          >
+          <TabsTrigger key={item.id} value={item.id}>
             {item.title}
-          </button>
+          </TabsTrigger>
         ))}
-      </nav>
-      <div className="prefs-sections">
+      </TabsList>
+      <TabsContent value={tab} className="flex min-w-0 flex-col gap-4">
         {tab === 'help' && <HelpCenter />}
         {tab === 'tools' && (
           <>
             <DimensionCalculator />
+
             <Toolbox />
-            <PanelCard icon="folder" title="游戏文件">
-              <div className="prefs-path-control">
-                <code title={gameDir}>{gameDir || '尚未选择游戏目录'}</code>
-                <button
-                  className="prefs-button"
+
+            <PanelCard icon={FolderOpen} title="游戏文件">
+              <div className="flex flex-wrap items-center gap-2 [&>code]:min-w-0 [&>code]:flex-1 [&>code]:break-all">
+                <code title={gameDir} className="break-all font-mono text-xs">
+                  {gameDir || '尚未选择游戏目录'}
+                </code>
+                <Button
                   disabled={busy || !gameDir}
                   onClick={() => void run(onOpenDirectory)}
+                  variant="outline"
                 >
                   打开目录
-                </button>
+                </Button>
               </div>
             </PanelCard>
-            <PanelCard icon="memory" title="运行环境">
+
+            <PanelCard icon={Cpu} title="运行环境">
               <EnvironmentInfo />
             </PanelCard>
           </>
         )}
         {tab === 'logs' && <Diagnostics />}
         {tab === 'logs' && (
-          <PanelCard icon="terminal" title="运行日志">
-            <nav className="prefs-tabs" aria-label="日志来源">
-              {(
-                [
-                  ['launcher', '启动器记录'],
-                  ['game', '游戏输出']
-                ] as const
-              ).map(([value, title]) => (
-                <button
-                  key={value}
-                  aria-current={value === logView ? 'page' : undefined}
-                  onClick={() => {
-                    setLogView(value)
-                    setOutcome({ text: '', error: false })
-                  }}
-                >
-                  {title}
-                </button>
-              ))}
-            </nav>
-            {logView === 'game' ? (
-              <GameConsole />
-            ) : (
-              <>
-                <div className="prefs-log-toolbar">
-                  <label className="prefs-search">
-                    <PanelIcon name="search" size={16} />
-                    <input
-                      type="search"
-                      value={filter}
-                      placeholder="筛选日志内容"
-                      aria-label="筛选日志内容"
-                      onChange={(event) => setFilter(event.target.value)}
-                    />
-                  </label>
-                  <button
-                    className="prefs-button"
-                    disabled={busy}
-                    onClick={() => void run(onRefresh, '日志已刷新。')}
-                  >
-                    <PanelIcon name="refresh" size={14} />
-                    刷新
-                  </button>
-                  <button
-                    className="prefs-button"
-                    disabled={busy || !visibleLogs.length}
-                    onClick={() =>
-                      void run(
-                        () => navigator.clipboard.writeText(visibleLogs.join('\n')),
-                        '当前日志已复制。'
-                      )
-                    }
-                  >
-                    <PanelIcon name="copy" size={14} />
-                    复制
-                  </button>
-                </div>
-                {visibleLogs.length ? (
-                  <>
-                    <pre className="prefs-log-view" tabIndex={0} aria-label="日志内容">
-                      {visibleLogs.join('\n')}
-                    </pre>
-                    <p className="prefs-log-count">显示 {visibleLogs.length} 条记录</p>
-                  </>
+          <PanelCard icon={Terminal} title="运行日志">
+            <Tabs
+              value={logView}
+              onValueChange={(next) => {
+                setLogView(next as typeof logView)
+                setOutcome({ text: '', error: false })
+              }}
+            >
+              <TabsList aria-label="日志来源" className="max-w-full">
+                {(
+                  [
+                    ['launcher', '启动器记录'],
+                    ['game', '游戏输出']
+                  ] as const
+                ).map(([value, title]) => (
+                  <TabsTrigger key={value} value={value}>
+                    {title}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+              <TabsContent value={logView} className="grid gap-3">
+                {logView === 'game' ? (
+                  <GameConsole />
                 ) : (
-                  <p className="prefs-empty">
-                    {busy ? '正在读取日志…' : logs.length ? '没有匹配的日志。' : '暂无运行记录。'}
-                  </p>
+                  <>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <InputGroup className="min-w-40 flex-1">
+                        <InputGroupAddon>
+                          <Search size={16} aria-hidden="true" />
+                        </InputGroupAddon>
+                        <InputGroupInput
+                          type="search"
+                          value={filter}
+                          placeholder="筛选日志内容"
+                          aria-label="筛选日志内容"
+                          onChange={(event) => setFilter(event.target.value)}
+                        />
+                      </InputGroup>
+                      <Button
+                        disabled={busy}
+                        onClick={() => void run(onRefresh, '日志已刷新。')}
+                        variant="outline"
+                      >
+                        <RefreshCw size={14} aria-hidden="true" />
+                        刷新
+                      </Button>
+                      <Button
+                        disabled={busy || !visibleLogs.length}
+                        onClick={() =>
+                          void run(
+                            () => navigator.clipboard.writeText(visibleLogs.join('\n')),
+                            '当前日志已复制。'
+                          )
+                        }
+                        variant="outline"
+                      >
+                        <Copy size={14} aria-hidden="true" />
+                        复制
+                      </Button>
+                    </div>
+
+                    {visibleLogs.length ? (
+                      <>
+                        <CodeBlock size="sm">
+                          <CodeBlockContent
+                            wrap
+                            tabIndex={0}
+                            aria-label="日志内容"
+                            className="max-h-80"
+                          >
+                            {visibleLogs.join('\n')}
+                          </CodeBlockContent>
+                        </CodeBlock>
+
+                        <p className="text-xs text-muted-foreground">
+                          显示 {visibleLogs.length} 条记录
+                        </p>
+                      </>
+                    ) : (
+                      <EmptyDescription>
+                        {busy
+                          ? '正在读取日志…'
+                          : logs.length
+                            ? '没有匹配的日志。'
+                            : '暂无运行记录。'}
+                      </EmptyDescription>
+                    )}
+                  </>
                 )}
-              </>
-            )}
+              </TabsContent>
+            </Tabs>
           </PanelCard>
         )}
         {tab === 'about' && (
           <>
-            <PanelCard icon="heart" title="原作与鸣谢">
-              <div className="prefs-row">
-                <div className="prefs-row-label">
+            <PanelCard icon={Heart} title="原作与鸣谢">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="grid min-w-0 flex-1 gap-1">
                   <strong>龙腾猫跃</strong>
-                  <p>Plain Craft Launcher 原作者。感谢原项目及社区贡献者。</p>
+                  <p className="text-sm leading-relaxed">
+                    Plain Craft Launcher 原作者。感谢原项目及社区贡献者。
+                  </p>
                 </div>
-                <button
-                  className="prefs-button"
+                <Button
                   disabled={busy}
                   onClick={() => open('https://meloong.com/afd/a/LTCat')}
+                  variant="outline"
                 >
                   赞助原作者
-                  <PanelIcon name="external" size={14} />
-                </button>
+                  <ExternalLink size={14} aria-hidden="true" />
+                </Button>
               </div>
             </PanelCard>
-            <PanelCard icon="info" title="PCL 方境重构版">
-              <p className="prefs-prose">
+
+            <PanelCard icon={Info} title="PCL 方境重构版">
+              <p className="text-sm leading-relaxed">
                 本启动器由第三方参考 Plain Craft Launcher 2 独立重写，使用 Electron、TypeScript 和
                 React 构建。
               </p>
-              <div className="prefs-about-links">
-                <button
-                  className="prefs-link"
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
                   disabled={busy}
                   onClick={() => open('https://github.com/Meloong-Git/PCL')}
+                  variant="ghost"
                 >
                   访问 PCL 原项目
-                  <PanelIcon name="external" size={14} />
-                </button>
-                <button
-                  className="prefs-link"
+                  <ExternalLink size={14} aria-hidden="true" />
+                </Button>
+                <Button
                   disabled={busy}
                   onClick={() =>
                     open(
                       'https://www.minecraft.net/zh-hans/store/minecraft-java-bedrock-edition-pc'
                     )
                   }
+                  variant="ghost"
                 >
                   购买正版 Minecraft
-                  <PanelIcon name="external" size={14} />
-                </button>
+                  <ExternalLink size={14} aria-hidden="true" />
+                </Button>
               </div>
             </PanelCard>
+
             <Updater />
           </>
         )}
         {outcome.text && (
-          <p
-            className={'prefs-feedback' + (outcome.error ? ' error' : '')}
+          <Alert
             role={outcome.error ? 'alert' : 'status'}
+            variant={outcome.error ? 'destructive' : 'default'}
           >
-            {outcome.text}
-          </p>
+            <AlertDescription>{outcome.text}</AlertDescription>
+          </Alert>
         )}
-      </div>
-    </section>
+      </TabsContent>
+    </Tabs>
   )
 }

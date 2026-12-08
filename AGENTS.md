@@ -16,7 +16,7 @@
   - `resources/`：Modrinth / CurseForge 资源检索、下载、本地模组更新与 IPC
 - `src/preload/` 通过 `contextBridge` 暴露渲染进程接口：`ipc.ts` 封装 `launcher:*` 的调用与事件监听，`api/` 按功能定义接口模块（`accounts.ts`、`components.ts`、`desktop.ts`、`instances.ts`、`launcher.ts`、`resources.ts`），`index.ts` 汇总暴露为 `window.api` 并导出 `LauncherAPI`，`index.d.ts` 声明全局类型。
 - `src/shared/` 存放跨进程共用的类型与默认值（`launcher.ts`、`instances.ts`、`components.ts`、`catalog.ts`、`desktop.ts`）。
-- `src/renderer/src/` 存放 React 界面：`App.tsx` 组合各页面，`navigation.ts` 定义页面标识；页面与功能组件放在 `components/` 对应子目录（`accounts/`、`downloads/`、`home/`、`instances/`、`more/`、`multiplayer/`、`settings/`），通用组件放在 `components/common/`；样式放在 `assets/styles/`，静态资源放在 `assets/`。
+- `src/renderer/src/` 存放 React 界面：`App.tsx` 组合各页面，`navigation.ts` 定义页面标识；页面与功能组件放在 `components/` 对应子目录（`accounts/`、`downloads/`、`home/`、`instances/`、`more/`、`multiplayer/`、`settings/`），通用组件放在 `components/common/`。业务界面组合 shadcn/ui 组件和 Tailwind CSS 4 工具类。`components/ui/` 和 `assets/styles/ui.css` 保留官方 CLI 的生成结果，静态资源放在 `assets/`。
 - 路径别名：渲染进程（`electron.vite.config.ts` 与 `tsconfig.web.json`）支持 `@renderer/*`（指向 `src/renderer/src/*`）和 `@shared/*`（指向 `src/shared/*`）；主进程与预加载脚本使用相对路径导入 `src/shared/`。
 - `resources/` 存放运行时资源（如图标与 `updater-default.yml`），`build/` 存放打包图标与 macOS 权限配置。`out/` 和 `dist/` 是构建输出目录。`.tmp/` 为本地参考与临时目录（已忽略，勿修改或提交）。
 
@@ -43,7 +43,7 @@
 
 - 遵循 `.editorconfig` 与 `.prettierrc.yaml`：UTF-8、LF、2 空格缩进、单引号、省略分号、禁用尾逗号（`trailingComma: none`）、行宽 100。
 - React 组件及其文件、TypeScript 类型 / 接口采用 `PascalCase`（如 `Home.tsx`、`InstanceManager.tsx`、`LauncherState`）。
-- 主进程、预加载与样式文件采用 `kebab-case`（如 `java-runtime.ts`、`component-installer.css`）；函数与变量采用 `camelCase`（如 `createWindow`）。
+- 主进程、预加载与样式文件采用 `kebab-case`（如 `java-runtime.ts`、`ui.css`）；函数与变量采用 `camelCase`（如 `createWindow`）。
 - 窗口安全与 IPC 约定：渲染进程保持 `sandbox: true`、`contextIsolation: true`、`nodeIntegration: false`。所有 IPC 处理器（`launcher:*`、`launcher:instance:*`、`components:*`、`resources:*`、`catalog:*`）须校验请求来自主窗口的 `mainFrame`；新增或修改接口时同步更新主进程处理器、`src/preload/api/` 和 `src/shared/` 类型定义。
 
 ## 测试与验证

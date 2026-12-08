@@ -1,10 +1,17 @@
+import { ToggleGroup, ToggleGroupItem } from '@renderer/components/ui/toggle-group'
+import { Cpu, FolderOpen, Coffee, Palette, Info, Check } from 'lucide-react'
+import { Button } from '@renderer/components/ui/button'
+import { Switch } from '@renderer/components/ui/switch'
+import { Slider } from '@renderer/components/ui/slider'
+import { Alert, AlertDescription } from '@renderer/components/ui/alert'
+import { Badge } from '@renderer/components/ui/badge'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@renderer/components/ui/tabs'
 import { useId, useState } from 'react'
 import type { Settings, JavaInfo } from '@shared/launcher'
-import { PanelIcon, PanelCard } from '@renderer/components/common/Panel'
+import { PanelCard } from '@renderer/components/common/Panel'
 import LaunchPreferences from './LaunchPreferences'
 import NetworkPreferences from './NetworkPreferences'
 import AppearancePreferences from './AppearancePreferences'
-import '@renderer/assets/styles/preferences.css'
 
 interface PreferencesProps {
   settings: Settings
@@ -40,41 +47,42 @@ function MemoryAllocation({
   const [draft, setDraft] = useState(memoryMb)
   const id = useId()
   return (
-    <PanelCard icon="memory" title="内存分配">
-      <div className="prefs-row">
-        <div className="prefs-row-label">
-          <label htmlFor={id}>最大游戏内存</label>
-          <p>限制 Java 堆内存的上限。更高的分配量会占用更多系统内存。</p>
+    <PanelCard icon={Cpu} title="内存分配">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="grid min-w-0 flex-1 gap-1">
+          <span id={id}>最大游戏内存</span>
+          <p className="text-sm leading-relaxed">
+            限制 Java 堆内存的上限。更高的分配量会占用更多系统内存。
+          </p>
         </div>
-        <output htmlFor={id} className="prefs-number">
-          {(draft / 1024).toLocaleString('zh-CN', { maximumFractionDigits: 2 })} <small>GB</small>
+        <output className="font-medium tabular-nums">
+          {(draft / 1024).toLocaleString('zh-CN', { maximumFractionDigits: 2 })}{' '}
+          <small className="text-xs text-muted-foreground">GB</small>
         </output>
       </div>
-      <div className="prefs-memory-control">
-        <div className="prefs-range">
-          <input
-            id={id}
-            aria-valuetext={draft + ' MB'}
-            type="range"
-            min="512"
-            max="16384"
-            step="256"
+      <div className="flex items-center gap-4">
+        <div className="flex min-w-0 flex-1 flex-col gap-2 [&>div:last-child]:flex [&>div:last-child]:justify-between [&>div:last-child]:text-xs [&>div:last-child]:text-muted-foreground">
+          <Slider
+            aria-labelledby={id}
+            min={512}
+            max={16384}
+            step={256}
             disabled={busy}
-            value={draft}
-            onChange={(event) => setDraft(Number(event.target.value))}
+            value={[draft]}
+            onValueChange={(value) => setDraft(Array.isArray(value) ? value[0] : value)}
           />
           <div>
             <span>512 MB</span>
             <span>16 GB</span>
           </div>
         </div>
-        <button
-          className="prefs-button"
+        <Button
           disabled={busy || draft === memoryMb}
           onClick={() => onSave(draft)}
+          variant="outline"
         >
           应用
-        </button>
+        </Button>
       </div>
     </PanelCard>
   )
@@ -138,8 +146,16 @@ export default function Preferences({
   }
 
   return (
-    <section className="prefs-page" aria-label="设置">
-      <nav className="prefs-tabs" aria-label="设置分类">
+    <Tabs
+      value={tab}
+      onValueChange={(next) => {
+        setTab(next as typeof tab)
+        setOutcome({ text: '', error: false })
+      }}
+      className="min-w-0 gap-5"
+      aria-label="设置"
+    >
+      <TabsList aria-label="设置分类" className="max-w-full">
         {(
           [
             { id: 'launch', label: '启动设置' },
@@ -148,101 +164,85 @@ export default function Preferences({
             { id: 'appearance', label: '个性化' }
           ] as const
         ).map((item) => (
-          <button
-            key={item.id}
-            aria-current={tab === item.id ? 'page' : undefined}
-            onClick={() => {
-              setTab(item.id)
-              setOutcome({ text: '', error: false })
-            }}
-          >
+          <TabsTrigger key={item.id} value={item.id}>
             {item.label}
-          </button>
+          </TabsTrigger>
         ))}
-      </nav>
-      <div className="prefs-sections">
+      </TabsList>
+      <TabsContent value={tab} className="flex min-w-0 flex-col gap-4">
         {tab === 'launch' ? (
           <>
-            <PanelCard icon="folder" title="游戏目录">
-              <div className="prefs-path-control">
-                <code title={settings.gameDir}>{settings.gameDir || '尚未选择游戏目录'}</code>
-                <button
-                  className="prefs-button"
-                  disabled={!!busy}
-                  onClick={() => choose('gameDir')}
-                >
+            <PanelCard icon={FolderOpen} title="游戏目录">
+              <div className="flex flex-wrap items-center gap-2 [&>code]:min-w-0 [&>code]:flex-1 [&>code]:break-all">
+                <code title={settings.gameDir} className="break-all font-mono text-xs">
+                  {settings.gameDir || '尚未选择游戏目录'}
+                </code>
+                <Button disabled={!!busy} onClick={() => choose('gameDir')} variant="outline">
                   更改目录
-                </button>
+                </Button>
               </div>
-              <div className="prefs-row with-divider">
-                <div className="prefs-row-label">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+                <div className="grid min-w-0 flex-1 gap-1">
                   <span id="prefs-isolate">版本隔离</span>
-                  <p id="prefs-isolate-note">每个版本使用独立的存档、模组和游戏设置。</p>
+                  <p id="prefs-isolate-note" className="text-sm leading-relaxed">
+                    每个版本使用独立的存档、模组和游戏设置。
+                  </p>
                 </div>
-                <button
-                  role="switch"
-                  aria-checked={settings.isolated}
+                <Switch
+                  checked={settings.isolated}
                   aria-labelledby="prefs-isolate"
                   aria-describedby="prefs-isolate-note"
-                  className="prefs-switch"
                   disabled={!!busy}
-                  onClick={() =>
-                    save(
-                      { isolated: !settings.isolated },
-                      settings.isolated ? '已关闭版本隔离。' : '已开启版本隔离。'
-                    )
+                  onCheckedChange={(isolated) =>
+                    save({ isolated }, isolated ? '已开启版本隔离。' : '已关闭版本隔离。')
                   }
-                >
-                  <span />
-                </button>
+                />
               </div>
             </PanelCard>
-            <PanelCard icon="runtime" title="Java 运行环境">
-              <div className="prefs-row">
-                <div className="prefs-row-label">
+
+            <PanelCard icon={Coffee} title="Java 运行环境">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="grid min-w-0 flex-1 gap-1">
                   <span>{settings.javaPath ? '指定 Java' : '自动选择 Java'}</span>
-                  <p>
+                  <p className="text-sm leading-relaxed">
                     {settings.javaPath
                       ? '启动时使用所选的可执行文件。'
                       : '启动时检测本机可用的 Java 运行环境。'}
                   </p>
                 </div>
-                <div className="prefs-actions">
-                  <button className="prefs-button" disabled={!!busy} onClick={detectJava}>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button disabled={!!busy} onClick={detectJava} variant="outline">
                     {busy === 'detect' ? '检测中…' : '检测 Java'}
-                  </button>
-                  <button
-                    className="prefs-button"
-                    disabled={!!busy}
-                    onClick={() => choose('javaPath')}
-                  >
+                  </Button>
+                  <Button disabled={!!busy} onClick={() => choose('javaPath')} variant="outline">
                     手动选择
-                  </button>
+                  </Button>
                 </div>
               </div>
               {settings.javaPath && (
-                <div className="prefs-path-control with-divider">
-                  <code>{settings.javaPath}</code>
-                  <button
-                    className="prefs-link"
+                <div className="flex flex-wrap items-center gap-2 border-t pt-4 [&>code]:min-w-0 [&>code]:flex-1 [&>code]:break-all">
+                  <code className="break-all font-mono text-xs">{settings.javaPath}</code>
+                  <Button
                     disabled={!!busy}
                     onClick={() => {
                       setDetected(undefined)
                       save({ javaPath: '' }, '已恢复自动选择 Java。')
                     }}
+                    variant="ghost"
                   >
                     恢复自动选择
-                  </button>
+                  </Button>
                 </div>
               )}
               {requiredJava && onInstallJava && (
-                <div className="prefs-row with-divider">
-                  <div className="prefs-row-label">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+                  <div className="grid min-w-0 flex-1 gap-1">
                     <span>匹配游戏的 Java</span>
-                    <p>推荐使用 Java {requiredJava}。安装完成后会自动选用该运行时。</p>
+                    <p className="text-sm leading-relaxed">
+                      推荐使用 Java {requiredJava}。安装完成后会自动选用该运行时。
+                    </p>
                   </div>
-                  <button
-                    className="prefs-button"
+                  <Button
                     disabled={!!busy}
                     onClick={() =>
                       void run('install-java', async () => {
@@ -250,14 +250,15 @@ export default function Preferences({
                         return undefined
                       })
                     }
+                    variant="outline"
                   >
                     {busy === 'install-java' ? '正在安装…' : '安装 Java ' + requiredJava}
-                  </button>
+                  </Button>
                 </div>
               )}
               {runtime === null && (
-                <div className="prefs-detection missing" role="status">
-                  <PanelIcon name="info" />
+                <div role="status" className="flex items-center gap-2 text-sm">
+                  <Info aria-hidden="true" />
                   <span>
                     未检测到可用的 Java。
                     {onInstallJava && requiredJava
@@ -267,17 +268,18 @@ export default function Preferences({
                 </div>
               )}
               {runtime && (
-                <div className="prefs-detection" role="status">
-                  <PanelIcon name="check" />
+                <div role="status" className="flex items-center gap-2 text-sm">
+                  <Check aria-hidden="true" />
                   <div>
                     <strong>
                       Java {runtime.major} · {runtime.version}
                     </strong>
-                    <code>{runtime.path}</code>
+                    <code className="break-all font-mono text-xs">{runtime.path}</code>
                   </div>
                 </div>
               )}
             </PanelCard>
+
             <MemoryAllocation
               key={settings.memoryMb}
               memoryMb={settings.memoryMb}
@@ -291,43 +293,52 @@ export default function Preferences({
           <NetworkPreferences />
         ) : (
           <>
-            <PanelCard icon="palette" title="主题颜色">
-              <div className="prefs-row">
-                <div className="prefs-row-label">
+            <PanelCard icon={Palette} title="主题颜色">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="grid min-w-0 flex-1 gap-1">
                   <span>界面强调色</span>
-                  <p>应用于导航、选中项和主要操作按钮。</p>
+                  <p className="text-sm leading-relaxed">应用于导航、选中项和主要操作按钮。</p>
                 </div>
-                <span className="prefs-color-name">{selectedTheme?.label ?? settings.accent}</span>
+                <Badge variant="secondary">{selectedTheme?.label ?? settings.accent}</Badge>
               </div>
-              <div className="prefs-palette" aria-label="选择主题颜色">
+              <ToggleGroup
+                variant="outline"
+                spacing={2}
+                value={[settings.accent]}
+                disabled={!!busy}
+                aria-label="选择主题颜色"
+                className="flex-wrap"
+                onValueChange={([accent]) => {
+                  const theme = themes.find((item) => item.value === accent)
+                  if (theme) void save({ accent }, '已应用' + theme.label + '主题。')
+                }}
+              >
                 {themes.map((theme) => (
-                  <button
-                    key={theme.value}
-                    className="prefs-swatch"
-                    disabled={!!busy}
-                    aria-pressed={selectedTheme?.value === theme.value}
-                    onClick={() => save({ accent: theme.value }, '已应用' + theme.label + '主题。')}
-                  >
-                    <span style={{ backgroundColor: theme.value }}>
-                      {selectedTheme?.value === theme.value && <PanelIcon name="check" size={16} />}
+                  <ToggleGroupItem key={theme.value} value={theme.value}>
+                    <span
+                      className="grid size-4 place-items-center rounded-full text-white"
+                      style={{ backgroundColor: theme.value }}
+                    >
+                      {selectedTheme?.value === theme.value && <Check aria-hidden="true" />}
                     </span>
                     {theme.label}
-                  </button>
+                  </ToggleGroupItem>
                 ))}
-              </div>
+              </ToggleGroup>
             </PanelCard>
+
             <AppearancePreferences />
           </>
         )}
         {outcome.text && (
-          <p
-            className={'prefs-feedback' + (outcome.error ? ' error' : '')}
+          <Alert
             role={outcome.error ? 'alert' : 'status'}
+            variant={outcome.error ? 'destructive' : 'default'}
           >
-            {outcome.text}
-          </p>
+            <AlertDescription>{outcome.text}</AlertDescription>
+          </Alert>
         )}
-      </div>
-    </section>
+      </TabsContent>
+    </Tabs>
   )
 }

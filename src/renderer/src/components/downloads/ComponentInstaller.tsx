@@ -1,3 +1,12 @@
+import { CodeBlockContent, CodeBlock } from '@renderer/components/ui/code-block'
+import { Button } from '@renderer/components/ui/button'
+import { Field, FieldLabel, FieldSet } from '@renderer/components/ui/field'
+import { NativeSelect, NativeSelectOption } from '@renderer/components/ui/native-select'
+import { Input } from '@renderer/components/ui/input'
+import { Checkbox } from '@renderer/components/ui/checkbox'
+import { Card, CardHeader, CardTitle, CardContent } from '@renderer/components/ui/card'
+import { Alert, AlertDescription } from '@renderer/components/ui/alert'
+import { ToggleGroup, ToggleGroupItem } from '@renderer/components/ui/toggle-group'
 import { useEffect, useState } from 'react'
 import type {
   AddonKind,
@@ -6,7 +15,6 @@ import type {
   ComponentSelection,
   LoaderFamily
 } from '@shared/components'
-import '@renderer/assets/styles/component-installer.css'
 
 const families: Record<LoaderFamily, string> = {
   vanilla: '原版',
@@ -63,11 +71,18 @@ function BuildSelect({
   const label = kind in names ? names[kind as AddonKind] : families[kind as LoaderFamily]
   const unknown = value && !builds.some((b) => b.id === value)
   return (
-    <div className="ci-build">
-      <label>
-        <span>{label} 版本</span>
-        <select value={value} onChange={(e) => change(e.target.value)}>
-          <option value="">
+    <div className="grid gap-2">
+      <Field>
+        <FieldLabel htmlFor={'build-' + kind}>
+          <span>{label} 版本</span>
+        </FieldLabel>
+        <NativeSelect
+          value={value}
+          onChange={(e) => change(e.target.value)}
+          id={'build-' + kind}
+          className="max-w-full"
+        >
+          <NativeSelectOption value="">
             {optional
               ? '不安装'
               : response.error
@@ -77,25 +92,24 @@ function BuildSelect({
                     ? '选择版本'
                     : '此游戏版本暂无可选构建'
                   : '正在读取版本…'}
-          </option>
+          </NativeSelectOption>
           {unknown && (
-            <option value={value}>
+            <NativeSelectOption value={value}>
               {value.startsWith('local:') ? value.split(':').slice(2).join(':') : value}
-            </option>
+            </NativeSelectOption>
           )}
           {builds.map((b) => (
-            <option key={b.id} value={b.id}>
+            <NativeSelectOption key={b.id} value={b.id}>
               {b.label}
               {b.recommended ? ' · 稳定 / 推荐' : ''}
               {b.note ? ' · ' + b.note : ''}
-            </option>
+            </NativeSelectOption>
           ))}
-        </select>
-      </label>
+        </NativeSelect>
+      </Field>
       {local && (
-        <button
+        <Button
           type="button"
-          className="dl-button"
           onClick={async () => {
             try {
               const picked = await window.api.componentFile(kind, game)
@@ -105,19 +119,31 @@ function BuildSelect({
               setLocalError(errorMessage(error))
             }
           }}
+          variant="outline"
         >
           选择本地 JAR
-        </button>
+        </Button>
       )}
       {response.error && (
-        <p className="ci-error">
-          {response.error}{' '}
-          <button type="button" className="dl-back" onClick={() => setRetry(retry + 1)}>
-            重试
-          </button>
-        </p>
+        <Alert role="alert" variant="destructive">
+          <AlertDescription>
+            {response.error}{' '}
+            <Button
+              type="button"
+              onClick={() => setRetry(retry + 1)}
+              variant="ghost"
+              className="w-fit self-start"
+            >
+              重试
+            </Button>
+          </AlertDescription>
+        </Alert>
       )}
-      {localError && <p className="ci-error">{localError}</p>}
+      {localError && (
+        <Alert role="alert" variant="destructive">
+          <AlertDescription>{localError}</AlertDescription>
+        </Alert>
+      )}
     </div>
   )
 }
@@ -187,138 +213,165 @@ export default function ComponentInstaller({
   }
   const incomplete = (form.loader !== 'vanilla' && !form.build) || addons.some((a) => !form[a])
   return (
-    <div className="ci-stack">
-      <section className="dl-panel ci-card">
-        <h3>{initial ? '修改实例组件' : '安装配置'}</h3>
-        <fieldset disabled={busy || !!working}>
-          <label className="ci-name">
-            <span>实例名称</span>
-            <input
-              value={form.name}
-              disabled={!!initial}
-              maxLength={100}
-              placeholder="使用版本和加载器名称"
-              onChange={(e) => set('name', e.target.value)}
-            />
-          </label>
-          <div className="ci-group">
-            <span>模组加载器</span>
-            <div className="ci-families">
-              {(Object.keys(families) as LoaderFamily[]).map((k) => (
-                <button
-                  type="button"
-                  key={k}
-                  aria-pressed={form.loader === k}
-                  onClick={() => changeLoader(k)}
-                >
-                  {families[k]}
-                </button>
-              ))}
-            </div>
-          </div>
-          {form.loader !== 'vanilla' && (
-            <BuildSelect
-              key={form.loader + game}
-              game={game}
-              kind={form.loader}
-              value={form.build}
-              change={(v) => set('build', v)}
-            />
-          )}
-          {!!allowed.length && (
-            <div className="ci-group">
-              <span>附加组件</span>
-              <div className="ci-addons">
-                {allowed.map((key) => (
-                  <label key={key}>
-                    <input
-                      type="checkbox"
-                      checked={addons.includes(key)}
-                      onChange={() => toggle(key)}
-                    />
-                    {names[key]}
-                  </label>
-                ))}
-              </div>
-            </div>
-          )}
-          {allowed
-            .filter((k) => addons.includes(k))
-            .map((k) => (
-              <BuildSelect
-                key={k + game}
-                kind={k === 'liteAddon' ? 'liteloader' : k}
-                game={game}
-                value={form[k] ?? ''}
-                change={(v) => set(k, v)}
+    <div className="flex min-w-0 flex-col gap-4">
+      <Card>
+        <CardHeader>
+          <CardTitle>
+            <h3>{initial ? '修改实例组件' : '安装配置'}</h3>
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="flex min-w-0 flex-col gap-4">
+          <FieldSet disabled={busy || !!working}>
+            <Field>
+              <FieldLabel htmlFor="component-installer-form-name">
+                <span>实例名称</span>
+              </FieldLabel>
+              <Input
+                value={form.name}
+                disabled={!!initial}
+                maxLength={100}
+                placeholder="使用版本和加载器名称"
+                onChange={(e) => set('name', e.target.value)}
+                id="component-installer-form-name"
               />
-            ))}
-          <button
-            type="button"
-            className="dl-primary"
-            disabled={incomplete}
-            onClick={() =>
-              void action('apply', async () => {
-                await window.api.applyComponents(form)
-                return '组件任务已完成。'
-              })
-            }
-          >
-            {working === 'apply'
-              ? '正在配置…'
-              : initial
-                ? '应用组件更改'
-                : installed && !form.name && form.loader === 'vanilla' && !addons.length
-                  ? '校验并修复原版文件'
-                  : '开始安装'}
-          </button>
-        </fieldset>
-      </section>
-      {!initial && (
-        <section className="dl-panel ci-card">
-          <h3>版本文件</h3>
-          <div className="ci-files">
-            {(['client', 'server'] as const).map((kind) => (
-              <button
-                key={kind}
-                className="dl-button"
+            </Field>
+            <div className="grid gap-2">
+              <span>模组加载器</span>
+              <ToggleGroup
                 disabled={busy || !!working}
-                onClick={() =>
-                  void action(kind, async () => {
-                    const path = await window.api.saveGameJar(game, kind)
-                    return path ? '已保存到 ' + path : undefined
-                  })
-                }
+                variant="outline"
+                aria-label="模组加载器"
+                value={[form.loader]}
+                onValueChange={(values) => {
+                  if (values[0]) {
+                    changeLoader(values[0] as LoaderFamily)
+                  }
+                }}
+                className="flex-wrap"
               >
-                保存{kind === 'client' ? '客户端' : '服务端'} JAR
-              </button>
-            ))}
-            <button
-              className="dl-button"
-              disabled={!!working}
+                {(Object.keys(families) as LoaderFamily[]).map((k) => (
+                  <ToggleGroupItem key={k} value={k}>
+                    {families[k]}
+                  </ToggleGroupItem>
+                ))}
+              </ToggleGroup>
+            </div>
+            {form.loader !== 'vanilla' && (
+              <BuildSelect
+                key={form.loader + game}
+                game={game}
+                kind={form.loader}
+                value={form.build}
+                change={(v) => set('build', v)}
+              />
+            )}
+            {!!allowed.length && (
+              <div className="grid gap-2">
+                <span>附加组件</span>
+                <div className="grid gap-3">
+                  {allowed.map((key) => (
+                    <FieldLabel key={key} className="w-fit font-normal">
+                      <Checkbox
+                        disabled={busy || !!working}
+                        checked={addons.includes(key)}
+                        onCheckedChange={() => toggle(key)}
+                      />
+                      {names[key]}
+                    </FieldLabel>
+                  ))}
+                </div>
+              </div>
+            )}
+            {allowed
+              .filter((k) => addons.includes(k))
+              .map((k) => (
+                <BuildSelect
+                  key={k + game}
+                  kind={k === 'liteAddon' ? 'liteloader' : k}
+                  game={game}
+                  value={form[k] ?? ''}
+                  change={(v) => set(k, v)}
+                />
+              ))}
+            <Button
+              type="button"
+              disabled={incomplete}
               onClick={() =>
-                void action('changelog', async () => {
-                  setChanges(changes ? '' : await window.api.gameChangelog(game))
+                void action('apply', async () => {
+                  await window.api.applyComponents(form)
+                  return '组件任务已完成。'
                 })
               }
             >
-              {changes ? '收起更新日志' : '查看更新日志'}
-            </button>
-          </div>
-          <button
-            type="button"
-            className="dl-back"
-            onClick={() => void action('wiki', () => window.api.gameWiki(game))}
-          >
-            中文版本记录 ↗
-          </button>
-          {changes && <pre className="ci-notes">{changes}</pre>}
-        </section>
+              {working === 'apply'
+                ? '正在配置…'
+                : initial
+                  ? '应用组件更改'
+                  : installed && !form.name && form.loader === 'vanilla' && !addons.length
+                    ? '校验并修复原版文件'
+                    : '开始安装'}
+            </Button>
+          </FieldSet>
+        </CardContent>
+      </Card>
+      {!initial && (
+        <Card>
+          <CardHeader>
+            <CardTitle>
+              <h3>版本文件</h3>
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="flex min-w-0 flex-col gap-4">
+            <div className="flex flex-wrap items-center gap-2">
+              {(['client', 'server'] as const).map((kind) => (
+                <Button
+                  key={kind}
+                  disabled={busy || !!working}
+                  onClick={() =>
+                    void action(kind, async () => {
+                      const path = await window.api.saveGameJar(game, kind)
+                      return path ? '已保存到 ' + path : undefined
+                    })
+                  }
+                  variant="outline"
+                >
+                  保存{kind === 'client' ? '客户端' : '服务端'} JAR
+                </Button>
+              ))}
+              <Button
+                disabled={!!working}
+                onClick={() =>
+                  void action('changelog', async () => {
+                    setChanges(changes ? '' : await window.api.gameChangelog(game))
+                  })
+                }
+                variant="outline"
+              >
+                {changes ? '收起更新日志' : '查看更新日志'}
+              </Button>
+            </div>
+            <Button
+              type="button"
+              onClick={() => void action('wiki', () => window.api.gameWiki(game))}
+              variant="ghost"
+              className="w-fit self-start"
+            >
+              中文版本记录 ↗
+            </Button>
+            {changes && (
+              <CodeBlock size="sm">
+                <CodeBlockContent wrap className="max-h-80">
+                  {changes}
+                </CodeBlockContent>
+              </CodeBlock>
+            )}
+          </CardContent>
+        </Card>
       )}
       {feedback && (
-        <p className={failed ? 'ci-error' : 'ci-feedback'} role={failed ? 'alert' : 'status'}>
-          {feedback}
-        </p>
+        <Alert role={failed ? 'alert' : 'status'} variant={failed ? 'destructive' : 'default'}>
+          <AlertDescription>{feedback}</AlertDescription>
+        </Alert>
       )}
     </div>
   )
@@ -346,7 +399,12 @@ export function ModifyComponents({
       active = false
     }
   }, [id])
-  if (state?.id !== id) return <p>正在读取实例组件…</p>
-  if (!state.setup) return <p className="ci-error">{state.error}</p>
+  if (state?.id !== id) return <p className="text-sm leading-relaxed">正在读取实例组件…</p>
+  if (!state.setup)
+    return (
+      <Alert role="alert" variant="destructive">
+        <AlertDescription>{state.error}</AlertDescription>
+      </Alert>
+    )
   return <ComponentInstaller key={id} game={state.setup.game} initial={state.setup} busy={busy} />
 }

@@ -1,6 +1,21 @@
+import {
+  ItemGroup,
+  Item,
+  ItemContent,
+  ItemTitle,
+  ItemDescription
+} from '@renderer/components/ui/item'
+import { Button } from '@renderer/components/ui/button'
+import { FieldLabel } from '@renderer/components/ui/field'
+import { NativeSelect, NativeSelectOption } from '@renderer/components/ui/native-select'
+import { Input } from '@renderer/components/ui/input'
+import { Checkbox } from '@renderer/components/ui/checkbox'
+import { Switch } from '@renderer/components/ui/switch'
+import { Card, CardContent, CardTitle, CardHeader, CardAction } from '@renderer/components/ui/card'
+import { Alert, AlertDescription } from '@renderer/components/ui/alert'
+import { EmptyDescription } from '@renderer/components/ui/empty'
 import { useEffect, useState } from 'react'
 import type { ModLookup } from '@shared/catalog'
-import '@renderer/assets/styles/resources.css'
 export default function ModManager({
   selected,
   isolated,
@@ -75,125 +90,133 @@ export default function ModManager({
   }
   const blocked = busy || switching
   return (
-    <section className="prefs-card lib-card" aria-label="模组文件">
-      <div className="lib-section-head">
-        <div>
+    <Card aria-label="模组文件">
+      <CardHeader>
+        <CardTitle>
           <h2>模组文件</h2>
-          <p className="lib-hint">
-            {isolated ? '此实例的独立目录' : '共享游戏目录'} · {files.length} 个模组
-          </p>
-        </div>
-        <button className="prefs-button" disabled={blocked} onClick={() => void act('import')}>
-          导入模组
-        </button>
-      </div>
-      <div className="resource-tools">
-        <input
-          placeholder="搜索文件或项目名"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-        <select value={filter} onChange={(e) => setFilter(e.target.value)}>
-          <option value="all">全部模组</option>
-          <option value="on">已启用</option>
-          <option value="off">已停用</option>
-          <option value="updates">可更新</option>
-        </select>
-        <button
-          className="prefs-button"
-          disabled={blocked}
-          onClick={() => setRevision((v) => v + 1)}
-        >
-          刷新
-        </button>
-      </div>
-      <div className="resource-tools">
-        <label>
-          <input
-            type="checkbox"
-            disabled={blocked || !visible.length}
-            checked={visible.length > 0 && visible.every((n) => picked.includes(n))}
-            onChange={(e) =>
-              setPicked(
-                e.target.checked
-                  ? [...new Set([...picked, ...visible])]
-                  : picked.filter((n) => !visible.includes(n))
-              )
-            }
-          />
-          全选
-        </label>
-        <button
-          className="prefs-button"
-          disabled={blocked || !(picked.length || visible.length)}
-          onClick={() => void act('lookup')}
-        >
-          查询版本
-        </button>
-        {(
-          [
-            ['enable', '启用'],
-            ['disable', '停用'],
-            ['update', '更新'],
-            ['delete', '移入废纸篓']
-          ] as const
-        ).map(([action, label]) => (
-          <button
-            key={action}
-            className="prefs-button"
-            disabled={blocked || !picked.length}
-            onClick={() => void act(action)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      {msg && (
-        <p role="status" className="prefs-feedback">
-          {msg}
+        </CardTitle>
+        <p className="text-sm text-muted-foreground">
+          {isolated ? '此实例的独立目录' : '共享游戏目录'} · {files.length} 个模组
         </p>
-      )}
-      {busy && <p role="status">正在处理…</p>}
-      <ul className="lib-list">
-        {visible.map((n) => (
-          <li key={n} className="lib-row">
-            <input
-              type="checkbox"
-              aria-label={'选择 ' + n}
-              checked={picked.includes(n)}
-              disabled={blocked}
-              onChange={(e) =>
-                setPicked(e.target.checked ? [...picked, n] : picked.filter((x) => x !== n))
+        <CardAction>
+          <Button disabled={blocked} onClick={() => void act('import')} variant="outline">
+            导入模组
+          </Button>
+        </CardAction>
+      </CardHeader>
+      <CardContent className="flex min-w-0 flex-col gap-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <Input
+            placeholder="搜索文件或项目名"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            aria-label="搜索文件或项目名"
+          />
+          <NativeSelect
+            aria-label="筛选模组状态"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+            className="max-w-full"
+          >
+            <NativeSelectOption value="all">全部模组</NativeSelectOption>
+            <NativeSelectOption value="on">已启用</NativeSelectOption>
+            <NativeSelectOption value="off">已停用</NativeSelectOption>
+            <NativeSelectOption value="updates">可更新</NativeSelectOption>
+          </NativeSelect>
+          <Button disabled={blocked} onClick={() => setRevision((v) => v + 1)} variant="outline">
+            刷新
+          </Button>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <FieldLabel className="w-fit font-normal">
+            <Checkbox
+              disabled={blocked || !visible.length}
+              checked={visible.length > 0 && visible.every((n) => picked.includes(n))}
+              onCheckedChange={(checked) =>
+                setPicked(
+                  checked
+                    ? [...new Set([...picked, ...visible])]
+                    : picked.filter((n) => !visible.includes(n))
+                )
               }
             />
-            <div className="lib-item-copy">
-              <strong>{n.replace(/\.disabled$/, '')}</strong>
-              <small>
-                {metadata.get(n)?.error ||
-                  [
-                    metadata.get(n)?.title,
-                    metadata.get(n)?.current,
-                    metadata.get(n)?.update?.name ? '可更新至 ' + metadata.get(n)?.update?.name : ''
-                  ]
-                    .filter(Boolean)
-                    .join(' · ') ||
-                  (n.endsWith('.disabled') ? '已停用' : '已启用')}
-              </small>
-            </div>
-            <button
-              role="switch"
-              aria-checked={!n.endsWith('.disabled')}
-              aria-label={n + ' 启用状态'}
-              className="prefs-button"
-              disabled={blocked}
-              onClick={() => void act(n.endsWith('.disabled') ? 'enable' : 'disable', n)}
+            全选
+          </FieldLabel>
+          <Button
+            disabled={blocked || !(picked.length || visible.length)}
+            onClick={() => void act('lookup')}
+            variant="outline"
+          >
+            查询版本
+          </Button>
+          {(
+            [
+              ['enable', '启用'],
+              ['disable', '停用'],
+              ['update', '更新'],
+              ['delete', '移入废纸篓']
+            ] as const
+          ).map(([action, label]) => (
+            <Button
+              key={action}
+              disabled={blocked || !picked.length}
+              onClick={() => void act(action)}
+              variant="outline"
             >
-              {n.endsWith('.disabled') ? '启用' : '停用'}
-            </button>
-          </li>
-        ))}
-      </ul>
-      {!visible.length && <p className="lib-message">没有符合条件的模组。</p>}
-    </section>
+              {label}
+            </Button>
+          ))}
+        </div>
+        {msg && (
+          <Alert role="status">
+            <AlertDescription>{msg}</AlertDescription>
+          </Alert>
+        )}
+        {busy && (
+          <Alert role="status">
+            <AlertDescription>正在处理…</AlertDescription>
+          </Alert>
+        )}
+        <ItemGroup role="list" className="min-w-0 divide-y">
+          {visible.map((n) => (
+            <Item role="listitem" key={n} className="py-3">
+              <Checkbox
+                aria-label={'选择 ' + n}
+                checked={picked.includes(n)}
+                disabled={blocked}
+                onCheckedChange={(checked) =>
+                  setPicked(checked ? [...picked, n] : picked.filter((x) => x !== n))
+                }
+              />
+              <ItemContent className="min-w-0 break-words">
+                <ItemTitle>{n.replace(/\.disabled$/, '')}</ItemTitle>
+                <ItemDescription className="break-all">
+                  {metadata.get(n)?.error ||
+                    [
+                      metadata.get(n)?.title,
+                      metadata.get(n)?.current,
+                      metadata.get(n)?.update?.name
+                        ? '可更新至 ' + metadata.get(n)?.update?.name
+                        : ''
+                    ]
+                      .filter(Boolean)
+                      .join(' · ') ||
+                    (n.endsWith('.disabled') ? '已停用' : '已启用')}
+                </ItemDescription>
+              </ItemContent>
+              <Switch
+                checked={!n.endsWith('.disabled')}
+                aria-label={n + ' 启用状态'}
+                disabled={blocked}
+                onCheckedChange={() => void act(n.endsWith('.disabled') ? 'enable' : 'disable', n)}
+              />
+            </Item>
+          ))}
+        </ItemGroup>
+        {!visible.length && (
+          <EmptyDescription className="py-3">没有符合条件的模组。</EmptyDescription>
+        )}
+      </CardContent>
+    </Card>
   )
 }

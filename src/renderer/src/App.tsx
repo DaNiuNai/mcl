@@ -1,10 +1,44 @@
-import './assets/styles/extras.css'
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator
+} from './components/ui/breadcrumb'
 import { useCallback, useEffect, useState } from 'react'
-import type { CSSProperties } from 'react'
 import type { LauncherState } from '@shared/launcher'
 import Home from './components/home/Home'
 import { pages, type Page } from './navigation'
-import Icon, { Avatar, BrandMark } from './components/common/Icon'
+import {
+  ArrowRightLeft,
+  CheckCircle2,
+  Minus,
+  Pause,
+  Play,
+  RefreshCw,
+  Square,
+  UserRound,
+  X
+} from 'lucide-react'
+import { Avatar, AvatarFallback, AvatarImage } from './components/ui/avatar'
+import { Button } from './components/ui/button'
+import { Spinner } from './components/ui/spinner'
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarInset,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarProvider,
+  SidebarSeparator
+} from './components/ui/sidebar'
+import { toast } from './components/ui/toast'
+import logo from '../../../resources/icon.png'
 import Account from './components/accounts/Account'
 import Downloads from './components/downloads/Downloads'
 import Preferences from './components/settings/Preferences'
@@ -19,12 +53,15 @@ function explain(e: unknown): string {
     ''
   )
 }
+function notify({ text, error }: { text: string; error: boolean }): void {
+  toast.add({ title: text, type: error ? 'error' : 'success', timeout: error ? 9000 : 3300 })
+}
+
 function App(): React.JSX.Element {
   const [state, setState] = useState<LauncherState | null>(null)
   const [requestedPage, setPage] = useState<Page>('home')
   const page = state?.appearance.hidden.includes(requestedPage) ? 'home' : requestedPage
   const [account, setAccount] = useState(false)
-  const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null)
   const [launching, setLaunching] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   const [avatar, setAvatar] = useState('')
@@ -46,8 +83,8 @@ function App(): React.JSX.Element {
   useEffect(() => {
     let alive = true,
       received = false
-    const offNotice = window.api.onNotice((text) => setNotice({ text, error: false }))
-    const offGame = window.api.onGameError((text) => setNotice({ text, error: true }))
+    const offNotice = window.api.onNotice((text) => notify({ text, error: false }))
+    const offGame = window.api.onGameError((text) => notify({ text, error: true }))
     const off = window.api.onState((data) => {
       received = true
       setState(data)
@@ -65,22 +102,17 @@ function App(): React.JSX.Element {
       off()
     }
   }, [])
-  useEffect(() => {
-    if (!notice) return
-    const timer = window.setTimeout(() => setNotice(null), notice.error ? 9000 : 3300)
-    return () => window.clearTimeout(timer)
-  }, [notice])
   const install = useCallback(async (id: string, loader?: 'fabric' | 'quilt') => {
     await window.api.installVersion(id, loader)
-    setNotice({ text: '安装完成，已选中新实例。', error: false })
+    notify({ text: '安装完成，已选中新实例。', error: false })
   }, [])
   async function launch(server?: string): Promise<void> {
     setLaunching(true)
     try {
       await window.api.launch(server)
-      setNotice({ text: '游戏进程已启动。', error: false })
+      notify({ text: '游戏进程已启动。', error: false })
     } catch (e) {
-      setNotice({ text: explain(e), error: true })
+      notify({ text: explain(e), error: true })
     } finally {
       setLaunching(false)
     }
@@ -89,9 +121,9 @@ function App(): React.JSX.Element {
     setRefreshing(true)
     try {
       await window.api.refresh()
-      setNotice({ text: '已刷新本地版本和运行环境。', error: false })
+      notify({ text: '已刷新本地版本和运行环境。', error: false })
     } catch (e) {
-      setNotice({ text: explain(e), error: true })
+      notify({ text: explain(e), error: true })
     } finally {
       setRefreshing(false)
     }
@@ -102,9 +134,9 @@ function App(): React.JSX.Element {
     setPage('tasks')
     try {
       await window.api.installJava(major)
-      setNotice({ text: 'Java 安装完成。', error: false })
+      notify({ text: 'Java 安装完成。', error: false })
     } catch (e) {
-      setNotice({ text: explain(e), error: true })
+      notify({ text: explain(e), error: true })
     }
   }
   useEffect(() => {
@@ -121,13 +153,13 @@ function App(): React.JSX.Element {
       void window.api
         .dropFiles(Array.from(e.dataTransfer.files))
         .then((text) => {
-          setNotice({ text, error: false })
+          notify({ text, error: false })
           if (text === '诊断报告') {
             setDropTab(String(Date.now()))
             setPage('more')
           }
         })
-        .catch((e) => setNotice({ text: explain(e), error: true }))
+        .catch((e) => notify({ text: explain(e), error: true }))
     }
     window.addEventListener('dragover', over)
     window.addEventListener('drop', drop)
@@ -136,41 +168,39 @@ function App(): React.JSX.Element {
       window.removeEventListener('drop', drop)
     }
   }, [])
+  const accent = state?.settings.accent
+  useEffect(() => {
+    if (!accent) return
+    const theme = document.documentElement.style
+    theme.setProperty('--primary', accent)
+    theme.setProperty('--ring', accent)
+    return () => {
+      theme.removeProperty('--primary')
+      theme.removeProperty('--ring')
+    }
+  }, [accent])
   if (!state)
     return (
-      <main className="loading-screen">
-        <BrandMark />
-        <h2>{failure ? '启动器加载失败' : '正在打开启动台…'}</h2>
-        {failure && <p role="alert">{failure}</p>}
+      <main className="flex h-svh flex-col items-center justify-center gap-4 bg-background">
+        <img src={logo} alt="" className="size-12" />
+        <h1 className="text-lg font-semibold">{failure ? '启动器加载失败' : '正在打开启动台…'}</h1>
+        {failure ? (
+          <p role="alert" className="text-destructive">
+            {failure}
+          </p>
+        ) : (
+          <Spinner />
+        )}
       </main>
     )
   const busy = state.tasks.some((t) => t.status === 'running')
-  function navGroup(label: string, items: Page[]): React.JSX.Element {
-    return (
-      <div className="nav-group">
-        <p>{label}</p>
-        {items
-          .filter((k) => !state!.appearance.hidden.includes(k))
-          .map((k) => (
-            <button
-              key={k}
-              aria-current={page === k ? 'page' : undefined}
-              className={page === k ? 'active' : ''}
-              onClick={() => setPage(k)}
-            >
-              <Icon name={pages[k].icon} />
-              <span>{pages[k].label}</span>
-              {k === 'tasks' && busy && <i className="nav-dot" />}
-            </button>
-          ))}
-      </div>
-    )
-  }
+  const accountName = state.third?.name || state.microsoft || state.username
+  const groups: { label: string; items: Page[] }[] = [
+    { label: '工作台', items: ['home', 'versions', 'downloads', 'multiplayer'] },
+    { label: '启动器', items: ['tasks', 'settings', 'more'] }
+  ]
   return (
-    <div
-      className={'launcher platform-' + window.api.platform}
-      style={{ '--accent': state.settings.accent } as CSSProperties}
-    >
+    <SidebarProvider className="h-svh min-h-0 overflow-hidden [--sidebar-accent:color-mix(in_oklab,var(--primary)_12%,var(--sidebar))] [--sidebar-accent-foreground:var(--primary)]">
       {state.appearance.music && !mediaPaused && (
         <audio
           autoPlay
@@ -182,84 +212,156 @@ function App(): React.JSX.Element {
           src={'mcl-media://music/' + encodeURIComponent(state.appearance.music)}
         />
       )}
-      <aside className="app-sidebar">
-        <div className="sidebar-brand">
-          <BrandMark />
-          <div>
-            <strong>{state.appearance.title}</strong>
-            <small>第三方重构版</small>
+      <Sidebar collapsible="none" className="w-48 shrink-0 border-r">
+        <SidebarHeader
+          className={
+            window.api.platform === 'darwin'
+              ? 'px-4 pt-11 pb-4 [-webkit-app-region:drag]'
+              : 'px-4 py-5 [-webkit-app-region:drag]'
+          }
+        >
+          <div className="flex items-center gap-2.5">
+            <img src={logo} alt="" className="size-8 rounded-lg" />
+            <strong className="truncate text-sm" title={state.appearance.title}>
+              {state.appearance.title}
+            </strong>
           </div>
-        </div>
-        <nav aria-label="主导航">
-          {navGroup('工作台', ['home', 'versions', 'downloads', 'multiplayer'])}
-          {navGroup('启动器', ['tasks', 'settings', 'more'])}
-        </nav>
-        <button className="account-switch" onClick={() => setAccount(true)}>
-          <Avatar image={avatar} />
-          <span>
-            <strong>{state.third?.name || state.microsoft || state.username}</strong>
-            <small>
-              <i />
-              {state.third ? '第三方账户' : state.microsoft ? '微软账户' : '离线账户'}
-            </small>
-          </span>
-          <Icon name="swap" size={16} />
-        </button>
-      </aside>
-      <main className="workspace">
-        <header className="topbar">
-          <div className="crumb">
-            <Icon name="more" size={15} />
-            <span>
-              {['home', 'versions', 'downloads', 'multiplayer'].includes(page)
-                ? '工作台'
-                : '启动器'}
-            </span>
-            <Icon name="chevron" size={12} />
-            <strong>{pages[page].label}</strong>
-          </div>
-          <div className="window-side">
+        </SidebarHeader>
+        <SidebarContent>
+          <nav aria-label="主导航">
+            {groups.map(({ label, items }) => (
+              <SidebarGroup key={label}>
+                <SidebarGroupLabel>{label}</SidebarGroupLabel>
+                <SidebarMenu>
+                  {items
+                    .filter((key) => !state.appearance.hidden.includes(key))
+                    .map((key) => {
+                      const { icon: PageIcon, label } = pages[key]
+                      return (
+                        <SidebarMenuItem key={key}>
+                          <SidebarMenuButton
+                            isActive={page === key}
+                            aria-current={page === key ? 'page' : undefined}
+                            onClick={() => setPage(key)}
+                          >
+                            <PageIcon />
+                            <span>{label}</span>
+                            {key === 'tasks' && busy && <Spinner className="ml-auto" />}
+                          </SidebarMenuButton>
+                        </SidebarMenuItem>
+                      )
+                    })}
+                </SidebarMenu>
+              </SidebarGroup>
+            ))}
+          </nav>
+        </SidebarContent>
+        <SidebarSeparator />
+        <SidebarFooter>
+          <SidebarMenu>
+            <SidebarMenuItem>
+              <SidebarMenuButton
+                size="lg"
+                onClick={() => setAccount(true)}
+                aria-label={'玩家账户 · ' + accountName}
+              >
+                <Avatar>
+                  <AvatarImage
+                    src={avatar || undefined}
+                    alt=""
+                    className="[image-rendering:pixelated]"
+                  />
+                  <AvatarFallback>
+                    <UserRound />
+                  </AvatarFallback>
+                </Avatar>
+                <span className="grid min-w-0 flex-1 gap-0.5">
+                  <strong className="truncate">{accountName}</strong>
+                  <small className="text-muted-foreground">
+                    {state.third ? '第三方账户' : state.microsoft ? '微软账户' : '离线账户'}
+                  </small>
+                </span>
+                <ArrowRightLeft />
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          </SidebarMenu>
+        </SidebarFooter>
+      </Sidebar>
+      <SidebarInset className="min-w-0">
+        <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-b px-6 [-webkit-app-region:drag]">
+          <Breadcrumb aria-label="当前位置">
+            <BreadcrumbList>
+              <BreadcrumbItem>
+                {['home', 'versions', 'downloads', 'multiplayer'].includes(page)
+                  ? '工作台'
+                  : '启动器'}
+              </BreadcrumbItem>
+              <BreadcrumbSeparator />
+              <BreadcrumbItem>
+                <BreadcrumbPage>{pages[page].label}</BreadcrumbPage>
+              </BreadcrumbItem>
+            </BreadcrumbList>
+          </Breadcrumb>
+          <div className="flex items-center gap-1 [-webkit-app-region:no-drag]">
             {state.appearance.music && (
-              <button className="text-btn" onClick={() => setMediaPaused(!mediaPaused)}>
+              <Button variant="ghost" size="sm" onClick={() => setMediaPaused(!mediaPaused)}>
+                {mediaPaused ? <Play /> : <Pause />}
                 {mediaPaused ? '播放音乐' : '暂停音乐'}
-              </button>
+              </Button>
             )}
-            <button
-              className="top-status"
+            <Button
+              variant="ghost"
+              size="sm"
               disabled={state.appearance.hidden.includes('tasks')}
               onClick={() => setPage('tasks')}
             >
-              <i />
+              {busy ? <Spinner /> : <CheckCircle2 />}
               {busy ? '任务进行中' : '启动器就绪'}
-            </button>
+            </Button>
             {window.api.platform !== 'darwin' && (
-              <div className="window-controls">
-                {(['minimize', 'maximize', 'close'] as const).map((a, i) => (
-                  <button
-                    key={a}
-                    aria-label={['最小化', '最大化或还原', '关闭'][i]}
-                    onClick={() => void window.api.controlWindow(a)}
-                  >
-                    <Icon name={a} size={14} />
-                  </button>
-                ))}
-              </div>
+              <>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="最小化"
+                  onClick={() => void window.api.controlWindow('minimize')}
+                >
+                  <Minus />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="最大化或还原"
+                  onClick={() => void window.api.controlWindow('maximize')}
+                >
+                  <Square />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="关闭"
+                  onClick={() => void window.api.controlWindow('close')}
+                >
+                  <X />
+                </Button>
+              </>
             )}
           </div>
         </header>
-        <div className="page-scroll" key={page}>
-          <div className="page-inner">
-            <div className="page-heading">
-              <h1>{pages[page].label}</h1>
+        <div className="min-h-0 flex-1 overflow-y-auto bg-muted/30" key={page}>
+          <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 p-5 lg:p-8">
+            <div className="flex items-center justify-between gap-3">
+              <h1 className="text-2xl font-semibold tracking-tight">{pages[page].label}</h1>
               {page === 'home' && (
-                <button
-                  className="refresh-button"
+                <Button
+                  variant="outline"
+                  size="sm"
                   onClick={() => void refresh()}
                   disabled={refreshing}
                 >
-                  <Icon name="refresh" size={14} />
+                  {refreshing ? <Spinner /> : <RefreshCw />}
                   {refreshing ? '正在刷新' : '刷新'}
-                </button>
+                </Button>
               )}
             </div>
             {page === 'home' && (
@@ -297,7 +399,7 @@ function App(): React.JSX.Element {
                 cancel={(id) =>
                   void window.api
                     .cancelInstall(id)
-                    .catch((e) => setNotice({ text: explain(e), error: true }))
+                    .catch((e) => notify({ text: explain(e), error: true }))
                 }
               />
             )}
@@ -326,21 +428,9 @@ function App(): React.JSX.Element {
             )}
           </div>
         </div>
-      </main>
+      </SidebarInset>
       {account && <Account state={state} onClose={() => setAccount(false)} />}
-      {notice && (
-        <div
-          role={notice.error ? 'alert' : 'status'}
-          className={'toast ' + (notice.error ? 'error' : '')}
-        >
-          <Icon name={notice.error ? 'info' : 'check'} size={17} />
-          <span>{notice.text}</span>
-          <button className="icon-btn" onClick={() => setNotice(null)} aria-label="关闭提示">
-            <Icon name="close" size={14} />
-          </button>
-        </div>
-      )}
-    </div>
+    </SidebarProvider>
   )
 }
 export default App
