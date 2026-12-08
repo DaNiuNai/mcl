@@ -1,31 +1,60 @@
 # Repository Guidelines
 
+本项目是 **PCL 方境重构版**（`mcl`），基于 Electron、TypeScript 与 React 开发的 Minecraft Java 版第三方启动器。
+
 ## 项目结构
 
-- `src/main/index.ts` 管理 Electron 窗口、应用生命周期和 IPC 注册。主进程模块按功能放在 `src/main/` 的子目录中，如 `game/`、`instances/` 和 `modpacks/`。
-- `src/preload/api/` 按功能定义窗口接口，由 `src/preload/index.ts` 汇总并暴露给渲染进程。`src/preload/index.d.ts` 根据该入口的类型声明 `window.api`。`src/shared/` 存放跨进程共用的类型和默认值。
-- `src/renderer/src/` 存放 React 界面。页面和组件放在 `components/` 下对应的功能目录，通用组件放在 `components/common/`，样式放在 `assets/styles/`，图片放在 `assets/`。渲染进程可用 `@renderer/` 导入界面模块，用 `@shared/` 导入跨进程定义。
-- `resources/` 存放运行时资源，`build/` 存放打包图标和 macOS 权限配置。`out/` 和 `dist/` 是生成目录。
+- `src/main/index.ts` 管理 Electron 主窗口、应用生命周期、自定义协议（`mcl-media`）与核心 IPC 入口。主进程按功能拆分为以下子目录：
+  - `accounts/`：微软设备代码登录、第三方认证、皮肤与披风管理
+  - `archives/`：ZIP 读写实现
+  - `components/`：游戏组件目录、加载器（Forge / NeoForge / Fabric / Quilt / LiteLoader）与安装器
+  - `desktop/`：自定义主页与帮助内容、崩溃诊断、工具箱、应用更新
+  - `downloads/`：网络传输、镜像源 / 代理与并发任务队列
+  - `game/`：游戏元数据扫描、Java 运行时、版本安装、原生库、启动、日志与联机
+  - `instances/`：多游戏目录管理、实例配置与隔离策略
+  - `modpacks/`：整合包格式解析、安装、导出与隐私脱敏
+  - `resources/`：Modrinth / CurseForge 资源检索、下载、本地模组更新与 IPC
+- `src/preload/` 通过 `contextBridge` 暴露渲染进程接口：`ipc.ts` 封装 `launcher:*` 的调用与事件监听，`api/` 按功能定义接口模块（`accounts.ts`、`components.ts`、`desktop.ts`、`instances.ts`、`launcher.ts`、`resources.ts`），`index.ts` 汇总暴露为 `window.api` 并导出 `LauncherAPI`，`index.d.ts` 声明全局类型。
+- `src/shared/` 存放跨进程共用的类型与默认值（`launcher.ts`、`instances.ts`、`components.ts`、`catalog.ts`、`desktop.ts`）。
+- `src/renderer/src/` 存放 React 界面：`App.tsx` 组合各页面，`navigation.ts` 定义页面标识；页面与功能组件放在 `components/` 对应子目录（`accounts/`、`downloads/`、`home/`、`instances/`、`more/`、`multiplayer/`、`settings/`），通用组件放在 `components/common/`；样式放在 `assets/styles/`，静态资源放在 `assets/`。
+- 路径别名：渲染进程（`electron.vite.config.ts` 与 `tsconfig.web.json`）支持 `@renderer/*`（指向 `src/renderer/src/*`）和 `@shared/*`（指向 `src/shared/*`）；主进程与预加载脚本使用相对路径导入 `src/shared/`。
+- `resources/` 存放运行时资源（如图标与 `updater-default.yml`），`build/` 存放打包图标与 macOS 权限配置。`out/` 和 `dist/` 是构建输出目录。`.tmp/` 为本地参考与临时目录（已忽略，勿修改或提交）。
 
 ## 本地开发与构建
 
-- `pnpm install` 安装依赖。运行 `pnpm dev` 启动支持热更新的开发窗口。
-- `pnpm lint` 运行 ESLint。`pnpm typecheck` 分别检查主进程与预加载脚本，以及渲染进程的类型。
-- `pnpm build` 执行类型检查并编译到 `out/`。随后用 `pnpm start` 预览编译结果。
-- 按目标平台运行 `pnpm build:mac`、`pnpm build:win` 或 `pnpm build:linux` 生成安装包。macOS 和 Linux 打包脚本跳过类型检查，打包前先运行 `pnpm typecheck`。
+需要 Node.js 24 和 pnpm。
+
+- `pnpm install`：安装依赖并准备 Electron 运行环境。
+- `pnpm dev`：启动支持热更新的开发窗口。
+- `pnpm lint`：运行 ESLint（Flat Config 位于 `eslint.config.mjs`）。
+- `pnpm format`：使用 Prettier 格式化全仓库文件；局部格式化可用 `pnpm exec prettier --write <文件路径>`。
+- `pnpm typecheck`：依次执行 `typecheck:node`（主进程、预加载与共享类型）和 `typecheck:web`（渲染进程、预加载与共享类型）。
+- `pnpm build`：先执行 `typecheck`，再通过 `electron-vite` 编译到 `out/`；随后可用 `pnpm start` 预览编译产物。
+- 打包命令：`pnpm build:unpack`（生成未打包目录）、`pnpm build:win`、`pnpm build:mac`、`pnpm build:linux`。注意 `build:mac` 与 `build:linux` 跳过类型检查，打包前须先运行 `pnpm typecheck`。
+
+### 常用环境变量
+
+- `MCL_USER_DATA`：仅开发模式生效，用于指定独立的 Electron `userData` 目录以隔离测试数据。
+- `MCL_MICROSOFT_CLIENT_ID`：微软登录的公共客户端应用 ID；在 `pnpm build` 或平台打包前设置会编译注入应用，开发时也可在 `pnpm dev` 前设置。
+- `MCL_CURSEFORGE_API_KEY`：CurseForge Core API Key。
+- `MCL_UPDATE_URL`：预设应用自动更新源 URL。
 
 ## 代码风格与命名
 
-使用 UTF-8、LF 和两个空格缩进。React 组件及其文件采用 PascalCase，如 `Versions.tsx`。函数和变量采用 camelCase，如 `createWindow`。Prettier 配置使用单引号、省略分号和尾逗号，目标行宽为 100。可用 `pnpm exec prettier --write <文件路径>` 格式化本次修改的文件。
+- 遵循 `.editorconfig` 与 `.prettierrc.yaml`：UTF-8、LF、2 空格缩进、单引号、省略分号、禁用尾逗号（`trailingComma: none`）、行宽 100。
+- React 组件及其文件、TypeScript 类型 / 接口采用 `PascalCase`（如 `Home.tsx`、`InstanceManager.tsx`、`LauncherState`）。
+- 主进程、预加载与样式文件采用 `kebab-case`（如 `java-runtime.ts`、`component-installer.css`）；函数与变量采用 `camelCase`（如 `createWindow`）。
+- 窗口安全与 IPC 约定：渲染进程保持 `sandbox: true`、`contextIsolation: true`、`nodeIntegration: false`。所有 IPC 处理器（`launcher:*`、`launcher:instance:*`、`components:*`、`resources:*`、`catalog:*`）须校验请求来自主窗口的 `mainFrame`；新增或修改接口时同步更新主进程处理器、`src/preload/api/` 和 `src/shared/` 类型定义。
 
 ## 测试与验证
 
-仓库尚未配置自动化测试框架、测试文件命名规则或覆盖率门槛。提交代码前运行 `pnpm lint` 和 `pnpm typecheck`，再用 `pnpm dev` 验证改动。修改 IPC 时，点击窗口中的 **Send IPC**，确认启动应用的终端输出 `pong`。
+仓库尚未配置自动化测试框架或覆盖率门槛。提交改动前请执行：
+
+1. 运行 `pnpm lint` 和 `pnpm typecheck`（涉及构建配置或打包流程时再运行 `pnpm build`）。
+2. 运行 `pnpm dev` 手动验证改动（需要干净环境时可通过 `MCL_USER_DATA` 指定临时目录）。
+3. 修改 IPC 或跨进程状态时，确认主进程、预加载 API 与共享类型一致，并在界面中实际触发对应功能进行验证。
 
 ## 提交与拉取请求
 
-当前历史仅有“初始提交”，尚无固定提交前缀。提交标题用简短动词短语说明改动，如“修复窗口重复创建”。PR 描述写明改动原因、验证步骤和结果。有对应 issue 时附链接，涉及可见界面变化时附截图。
-
-## 代理协作
-
-使用简体中文回复。需求不明确时先向用户提问。除程序自动读写外，在工作区外读写文件须经用户明确同意。使用 Homebrew 安装软件前须征得同意。禁止在本地构建 Docker 镜像。
+- 提交标题使用简短明确的中文说明，可按需使用 Conventional Commits 前缀。
+- PR 描述写明改动原因、验证步骤和结果；有关联 issue 时附链接，涉及可见界面变化时附截图。
