@@ -28,5 +28,27 @@ export default defineConfig(
       ...eslintPluginReactRefresh.configs.vite.rules
     }
   },
+  // Registry components infer their return types and export their variants beside the component.
+  {
+    files: [
+      'src/renderer/src/components/ui/*.tsx',
+      'src/renderer/src/hooks/use-highlighted-code.ts',
+      'src/renderer/src/hooks/use-mobile.ts',
+      'src/renderer/src/lib/highlighter.tsx'
+    ],
+    rules: {
+      '@typescript-eslint/explicit-function-return-type': 'off',
+      'react/jsx-uses-react': 'error',
+      'react-refresh/only-export-components': 'off'
+    }
+  },
+  {
+    files: ['src/renderer/src/components/ui/calendar.tsx'],
+    rules: { 'react/prop-types': 'off' }
+  },
+  {
+    files: ['src/renderer/src/components/ui/carousel.tsx', 'src/renderer/src/hooks/use-mobile.ts'],
+    rules: { 'react-hooks/set-state-in-effect': 'off' }
+  },
   eslintConfigPrettier
 )
